@@ -1,0 +1,23 @@
+# Dependencias y build
+node_modules/
+dist/
+.audit-out/
+
+# TypeScript / caches
+*.tsbuildinfo
+.vite/
+
+# Logs y entorno
+*.log
+npm-debug.log*
+.env
+.env.*
+!.env.example
+
+# Sistema operativo / editores / caches Python
+__pycache__/
+*.pyc
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/

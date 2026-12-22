@@ -1,0 +1,20 @@
+{
+  "name": "Salta en Bus — Planificador SAETA",
+  "short_name": "Salta en Bus",
+  "description": "Calculá tu viaje en colectivo por Salta Capital y el Valle de Lerma con las 68 líneas oficiales de SAETA, mapa nativo sin conexión y ubicación GPS.",
+  "lang": "es-AR",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait-primary",
+  "background_color": "#000000",
+  "theme_color": "#000000",
+  "icons": [
+    {
+      "src": "./icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

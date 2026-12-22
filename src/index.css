@@ -1,0 +1,182 @@
+@import "tailwindcss";
+
+@theme {
+  --color-canvas: #000000;
+  --color-surface: #000000;
+  --color-elevated: #0a0a0a;
+  --color-subtle: #121212;
+  --color-hairline: #262626;
+  --color-ink: #ffffff;
+  --color-ink-secondary: #b5bdba;
+  --color-urbano: #c42b23;
+  --color-urbano-hover: #a8221b;
+  --color-urbano-tint: #220807;
+  --color-urbano-ink: #ff9b95;
+  --color-metro: #167863;
+  --color-metro-hover: #115e4e;
+  --color-metro-tint: #06211b;
+  --color-metro-ink: #7be6cd;
+  --color-troncal: #a85008;
+  --color-troncal-hover: #8a4005;
+  --color-troncal-tint: #211103;
+  --color-troncal-ink: #ffba7a;
+  --color-walk: #9bc0d6;
+
+  --font-display: "Bricolage Grotesque", system-ui, -apple-system, sans-serif;
+  --font-sans: "IBM Plex Sans", system-ui, -apple-system, sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, monospace;
+}
+
+:root {
+  color-scheme: dark;
+  --bg-canvas: #000000;
+  --bg-surface: #000000;
+  --bg-elevated: #0a0a0a;
+  --bg-subtle: #121212;
+  --border-hairline: #262626;
+  --ink-primary: #ffffff;
+  --ink-secondary: #b5bdba;
+  --accent-primary: #c42b23;
+  --accent-primary-hover: #a8221b;
+  --accent-primary-tint: #220807;
+  --accent-primary-ink: #ff9b95;
+  --cat-metro: #167863;
+  --cat-metro-tint: #06211b;
+  --cat-metro-ink: #7be6cd;
+  --cat-troncal: #a85008;
+  --cat-troncal-tint: #211103;
+  --cat-troncal-ink: #ffba7a;
+  --walk-stroke: #9bc0d6;
+  --focus-ring: #ffffff;
+}
+
+@layer base {
+  html,
+  body,
+  #root {
+    height: 100%;
+    margin: 0;
+    padding: 0;
+    background-color: #000000;
+    color: #ffffff;
+    font-family: var(--font-sans);
+    -webkit-font-smoothing: antialiased;
+    overflow-x: hidden;
+  }
+
+  body {
+    font-size: 16px;
+    line-height: 1.48;
+  }
+
+  h1,
+  h2,
+  h3 {
+    font-family: var(--font-display);
+    color: var(--ink-primary);
+    text-wrap: balance;
+  }
+
+  ::selection {
+    background-color: #c42b23;
+    color: #ffffff;
+  }
+
+  input,
+  textarea,
+  select {
+    caret-color: #ffffff;
+  }
+
+  button:focus-visible,
+  a:focus-visible,
+  input:focus-visible,
+  select:focus-visible,
+  textarea:focus-visible,
+  summary:focus-visible {
+    outline: 2px solid var(--focus-ring);
+    outline-offset: 2px;
+  }
+}
+
+.font-display {
+  font-family: var(--font-display);
+}
+
+.font-tabular {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Clean OLED scrollbars */
+.panel-scroll {
+  scrollbar-width: thin;
+  scrollbar-color: #333333 #000000;
+}
+.panel-scroll::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+.panel-scroll::-webkit-scrollbar-thumb {
+  background-color: #333333;
+  border-radius: 9999px;
+}
+.panel-scroll::-webkit-scrollbar-track {
+  background: #000000;
+}
+
+/* Pure Black Leaflet container and accessible popups */
+.leaflet-container {
+  font-family: var(--font-sans);
+  background-color: #000000;
+}
+
+.leaflet-popup-content-wrapper {
+  border-radius: 12px;
+  background-color: #0a0a0a;
+  color: #ffffff;
+  border: 1px solid #262626;
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.85);
+}
+
+.leaflet-popup-tip {
+  background-color: #0a0a0a;
+}
+
+.leaflet-popup-content {
+  margin: 12px 14px;
+  font-size: 13px;
+  line-height: 1.4;
+}
+
+.leaflet-popup-close-button {
+  width: 48px !important;
+  height: 48px !important;
+  font-size: 22px !important;
+  line-height: 48px !important;
+  color: #b5bdba !important;
+}
+
+.leaflet-popup-close-button:hover {
+  color: #ffffff !important;
+}
+
+.salta-pin {
+  background: transparent;
+  border: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}

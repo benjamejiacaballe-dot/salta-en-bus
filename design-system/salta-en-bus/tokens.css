@@ -1,0 +1,52 @@
+/* Design Tokens - Salta en Bus (refined from ui-ux-pro-max) */
+:root {
+  --bg-canvas: #f3f5f4;
+  --bg-surface: #ffffff;
+  --bg-subtle: #e7ece9;
+  --border-hairline: #cfd9d4;
+  --ink-primary: #121a17;
+  --ink-secondary: #3d4e47;
+
+  /* SAETA Category Colors (closed identity palette) */
+  --accent-primary: #9e211b;
+  --accent-primary-hover: #7f1914;
+  --accent-primary-tint: #fbeceb;
+  --accent-primary-ink: #6e1410;
+
+  --cat-urbano: #9e211b;
+  --cat-urbano-tint: #fbeceb;
+  --cat-urbano-ink: #6e1410;
+
+  --cat-metro: #14594b;
+  --cat-metro-hover: #0e4238;
+  --cat-metro-tint: #e6f3f0;
+  --cat-metro-ink: #0d3f35;
+
+  --cat-troncal: #a85008;
+  --cat-troncal-hover: #853e06;
+  --cat-troncal-tint: #fdf1e6;
+  --cat-troncal-ink: #6e3204;
+
+  --walk-stroke: #2e4756;
+  --focus-ring: #121a17;
+
+  /* Typography */
+  --font-display: "Bricolage Grotesque", system-ui, -apple-system, sans-serif;
+  --font-body: "IBM Plex Sans", system-ui, -apple-system, sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, monospace;
+
+  /* Spacing (8pt base) */
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 20px;
+  --space-6: 24px;
+  --space-8: 32px;
+  --space-12: 48px;
+
+  /* Radii & Targets */
+  --radius-control: 10px;
+  --radius-panel: 12px;
+  --touch-target: 48px;
+}

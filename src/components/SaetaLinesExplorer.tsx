@@ -1,0 +1,808 @@
+import { useEffect, useMemo, useState } from 'react';
+import {
+  ArrowLeft,
+  Bus,
+  Compass,
+  Map as MapIcon,
+  Route,
+  Search,
+  X,
+} from 'lucide-react';
+import { groupBranchesByCategory } from '../data/saetaNetwork';
+import {
+  CATEGORY_META,
+  type BusBranch,
+  type BusStop,
+  type CategoryId,
+  type NamedPlace,
+} from '../types/transit';
+
+export interface SaetaLinesExplorerProps {
+  branches: BusBranch[];
+  selectedBranchId: string | null;
+  onSelectBranch: (branch: BusBranch) => void;
+  onClearBranch?: () => void;
+  onSetOriginFromStop: (place: NamedPlace) => void;
+  onSetDestinationFromStop: (place: NamedPlace) => void;
+  onViewBranchOnMapMobile?: () => void;
+}
+
+type DetailTab = 'stops' | 'route';
+
+const INITIAL_VISIBLE_STOPS = 20;
+
+interface CategoryVisualStyle {
+  tabActive: string;
+  tabInactive: string;
+  badgeBg: string;
+  tintBg: string;
+  tintInk: string;
+  cta: string;
+}
+
+const CATEGORY_STYLES: Record<CategoryId, CategoryVisualStyle> = {
+  urbano: {
+    tabActive: 'bg-[#c42b23] text-[#ffffff]',
+    tabInactive: 'bg-[#220807] text-[#ff9b95] hover:bg-[#330d0b]',
+    badgeBg: 'bg-[#c42b23]',
+    tintBg: 'bg-[#220807]',
+    tintInk: 'text-[#ff9b95]',
+    cta: 'bg-[#c42b23] hover:bg-[#a0221b]',
+  },
+  metropolitano: {
+    tabActive: 'bg-[#167863] text-[#ffffff]',
+    tabInactive: 'bg-[#06211b] text-[#7be6cd] hover:bg-[#0c332b]',
+    badgeBg: 'bg-[#167863]',
+    tintBg: 'bg-[#06211b]',
+    tintInk: 'text-[#7be6cd]',
+    cta: 'bg-[#167863] hover:bg-[#115e4d]',
+  },
+  troncal: {
+    tabActive: 'bg-[#a85008] text-[#ffffff]',
+    tabInactive: 'bg-[#211103] text-[#ffba7a] hover:bg-[#331b06]',
+    badgeBg: 'bg-[#a85008]',
+    tintBg: 'bg-[#211103]',
+    tintInk: 'text-[#ffba7a]',
+    cta: 'bg-[#a85008] hover:bg-[#853e06]',
+  },
+};
+
+const CATEGORY_ORDER: CategoryId[] = ['urbano', 'metropolitano', 'troncal'];
+
+function normalizeText(value: string): string {
+  return value
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .trim();
+}
+
+function escapeRegExp(value: string): string {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+function stopToNamedPlace(stop: BusStop, branch: BusBranch): NamedPlace {
+  return {
+    id: stop.id,
+    label: stop.name,
+    subtitle: stop.street
+      ? `${stop.street} · Línea ${branch.code}`
+      : `Parada de línea ${branch.code}`,
+    lat: stop.lat,
+    lng: stop.lng,
+  };
+}
+
+function getShortBranchLabel(branch: BusBranch): string {
+  const rawName = branch.name.trim();
+  const code = branch.code.trim();
+  if (!rawName || normalizeText(rawName) === normalizeText(code)) {
+    return '';
+  }
+
+  let label = rawName;
+
+  // Strip exact code prefix followed by whitespace (e.g. "1A San Carlos", "TNS Troncal Norte - Sur")
+  label = label.replace(
+    new RegExp(`^${escapeRegExp(code)}(?:\\s+|$)`, 'i'),
+    ''
+  );
+
+  // Strip slash-separated code prefix (e.g. "5D / 6D Huaico - Mirasoles")
+  const slashParts = code
+    .split('/')
+    .map((part) => part.trim())
+    .filter(Boolean);
+  if (slashParts.length > 1) {
+    const slashPattern = slashParts.map(escapeRegExp).join('\\s*/\\s*');
+    label = label.replace(new RegExp(`^${slashPattern}(?:\\s+|$)`, 'i'), '');
+  }
+
+  // Strip base code before hyphen (e.g. "4A-R" -> "4A Roberto Romero", "7E-P" -> "7E Pinares")
+  if (code.includes('-')) {
+    const baseCode = code.split('-')[0].trim();
+    label = label.replace(new RegExp(`^${escapeRegExp(baseCode)}\\s+`, 'i'), '');
+  }
+
+  // Strip leading bare digit matching code prefix (e.g. "1SA" -> "1 San Agustín (RP 21)")
+  const leadDigitMatch = code.match(/^(\d+)[A-Za-z]/);
+  if (leadDigitMatch) {
+    const leadDigit = leadDigitMatch[1];
+    label = label.replace(
+      new RegExp(`^${leadDigit}\\s+(?=[A-Za-zÁÉÍÓÚÑáéíóúñ])`),
+      ''
+    );
+  }
+
+  // For troncal codes, remove redundant "Troncal" or "Enlace" prefix after the badge
+  if (branch.category === 'troncal') {
+    label = label.replace(/^(?:Troncal|Enlace)\s+/i, '');
+  }
+
+  label = label.replace(/^[-–—·/\s]+/, '').trim();
+  if (!label || normalizeText(label) === normalizeText(code)) {
+    return '';
+  }
+
+  return label;
+}
+
+function buildBranchSearchText(branch: BusBranch): string {
+  const codeTokens = branch.code
+    .split(/[/-]/)
+    .map((part) => part.trim())
+    .filter(Boolean);
+
+  // Allow queries like "Corredor 6" to find combined codes such as "5D/6D"
+  const extraCorridors: string[] = [];
+  if (branch.code.includes('/')) {
+    for (const part of codeTokens) {
+      const digitMatch = part.match(/^(\d+)/);
+      if (digitMatch) {
+        extraCorridors.push(`corredor ${digitMatch[1]}`);
+      }
+    }
+  }
+
+  return [
+    branch.code,
+    codeTokens.join(' '),
+    extraCorridors.join(' '),
+    branch.name,
+    branch.corridorName,
+    branch.category,
+    CATEGORY_META[branch.category].label,
+    branch.terminal ?? '',
+    branch.pois?.join(' ') ?? '',
+    branch.barrios.join(' '),
+    branch.recorridoLiteral,
+    branch.stops.map((s) => `${s.name} ${s.street ?? ''}`).join(' '),
+  ].join(' ');
+}
+
+function getStatusBadge(status: BusBranch['dataStatus']): {
+  label: string;
+  className: string;
+} {
+  if (status === 'usuario') {
+    return { label: 'Propio', className: 'bg-[#06211b] text-[#7be6cd]' };
+  }
+  if (status === 'oficial') {
+    return { label: 'Oficial', className: 'bg-[#06211b] text-[#7be6cd]' };
+  }
+  return { label: 'Base', className: 'bg-[#121212] text-[#b5bdba]' };
+}
+
+function CategoryIcon({
+  category,
+  className,
+}: {
+  category: CategoryId;
+  className?: string;
+}) {
+  if (category === 'urbano') {
+    return <Bus className={className} aria-hidden="true" />;
+  }
+  if (category === 'metropolitano') {
+    return <Compass className={className} aria-hidden="true" />;
+  }
+  return <Route className={className} aria-hidden="true" />;
+}
+
+function formatBranchCount(count: number): string {
+  return count === 1 ? '1 ramal' : `${count} ramales`;
+}
+
+export function SaetaLinesExplorer({
+  branches,
+  selectedBranchId,
+  onSelectBranch,
+  onClearBranch,
+  onSetOriginFromStop,
+  onSetDestinationFromStop,
+  onViewBranchOnMapMobile,
+}: SaetaLinesExplorerProps) {
+  const [query, setQuery] = useState('');
+  const [activeCategory, setActiveCategory] = useState<CategoryId>('urbano');
+  const [dismissedBranchId, setDismissedBranchId] = useState<string | null>(null);
+  const [detailTab, setDetailTab] = useState<DetailTab>('stops');
+  const [stopQuery, setStopQuery] = useState('');
+  const [visibleStopsCount, setVisibleStopsCount] = useState(INITIAL_VISIBLE_STOPS);
+
+  useEffect(() => {
+    setDismissedBranchId(null);
+  }, [selectedBranchId]);
+
+  const selectedBranch = useMemo(() => {
+    if (!selectedBranchId || selectedBranchId === dismissedBranchId) return null;
+    return branches.find((branch) => branch.id === selectedBranchId) ?? null;
+  }, [branches, selectedBranchId, dismissedBranchId]);
+
+  // Reset branch detail controls whenever the user switches to a different branch
+  useEffect(() => {
+    setDetailTab('stops');
+    setStopQuery('');
+    setVisibleStopsCount(INITIAL_VISIBLE_STOPS);
+  }, [selectedBranch?.id]);
+
+  const categoryCounts = useMemo(() => {
+    const counts: Record<CategoryId, number> = {
+      urbano: 0,
+      metropolitano: 0,
+      troncal: 0,
+    };
+    for (const branch of branches) {
+      counts[branch.category] += 1;
+    }
+    return counts;
+  }, [branches]);
+
+  const normalizedQuery = normalizeText(query);
+  const hasQuery = normalizedQuery.length > 0;
+
+  const filteredBranches = useMemo(() => {
+    if (!hasQuery) return branches;
+    return branches.filter((branch) =>
+      normalizeText(buildBranchSearchText(branch)).includes(normalizedQuery)
+    );
+  }, [branches, hasQuery, normalizedQuery]);
+
+  const groupedAll = useMemo(
+    () => groupBranchesByCategory(filteredBranches),
+    [filteredBranches]
+  );
+
+  const visibleGroups = useMemo(() => {
+    if (hasQuery) {
+      return groupedAll.filter((group) => group.corridors.length > 0);
+    }
+    return groupedAll.filter((group) => group.id === activeCategory);
+  }, [groupedAll, hasQuery, activeCategory]);
+
+  const handleBackToCatalog = () => {
+    if (onClearBranch) {
+      onClearBranch();
+    } else {
+      setDismissedBranchId(selectedBranchId);
+    }
+  };
+
+  // ===================== MODO 2: FICHA ENFOCADA DEL RAMAL =====================
+  if (selectedBranch) {
+    const style = CATEGORY_STYLES[selectedBranch.category];
+    const statusBadge = getStatusBadge(selectedBranch.dataStatus);
+    const sortedStops = [...selectedBranch.stops]
+      .sort((a, b) => a.order - b.order)
+      .map((stop, index) => ({ stop, displayNumber: index + 1 }));
+
+    const normalizedStopQuery = normalizeText(stopQuery);
+    const hasStopQuery = normalizedStopQuery.length > 0;
+    const filteredStops = hasStopQuery
+      ? sortedStops.filter(({ stop }) =>
+          normalizeText(`${stop.name} ${stop.street ?? ''}`).includes(
+            normalizedStopQuery
+          )
+        )
+      : sortedStops;
+
+    const displayedStops = hasStopQuery
+      ? filteredStops
+      : filteredStops.slice(0, visibleStopsCount);
+    const remainingStopsCount = Math.max(
+      0,
+      filteredStops.length - displayedStops.length
+    );
+
+    const hasTerminal = Boolean(
+      selectedBranch.terminal && selectedBranch.terminal.trim().length > 0
+    );
+
+    return (
+      <section
+        aria-labelledby="saeta-branch-heading"
+        className="w-full min-w-0 space-y-4"
+      >
+        <div>
+          <button
+            type="button"
+            onClick={handleBackToCatalog}
+            className="-ml-3 inline-flex min-h-[48px] items-center gap-1.5 rounded-[10px] px-3 text-[14px] font-semibold text-[#ffffff] transition-colors hover:bg-[#141414]"
+          >
+            <ArrowLeft className="h-[18px] w-[18px] shrink-0" aria-hidden="true" />
+            Todas las líneas
+          </button>
+        </div>
+
+        {/* Branch hero header */}
+        <div className="min-w-0">
+          <div className="flex flex-wrap items-center gap-2">
+            <span
+              className={`font-display inline-flex items-center gap-1.5 rounded-[10px] px-3.5 py-1.5 text-[15px] font-bold leading-none text-[#ffffff] tabular-nums ${style.badgeBg}`}
+            >
+              <CategoryIcon
+                category={selectedBranch.category}
+                className="h-4 w-4 shrink-0"
+              />
+              {selectedBranch.code}
+            </span>
+            <span
+              className={`inline-flex items-center rounded-full px-2.5 py-1 text-[12px] font-semibold leading-none ${statusBadge.className}`}
+            >
+              {statusBadge.label}
+            </span>
+          </div>
+
+          <h2
+            id="saeta-branch-heading"
+            className="font-display mt-2.5 text-[22px] font-bold leading-tight text-[#ffffff] break-words"
+          >
+            {selectedBranch.name}
+          </h2>
+
+          <p className="mt-1.5 text-[14px] leading-snug text-[#b5bdba] tabular-nums">
+            {selectedBranch.corridorName} · Cada ~{selectedBranch.headwayMin} min ·{' '}
+            {sortedStops.length} paradas ·{' '}
+            {selectedBranch.bidirectional ? 'Ida y vuelta' : 'Circuito oficial'}
+          </p>
+
+          {onViewBranchOnMapMobile && (
+            <button
+              type="button"
+              onClick={onViewBranchOnMapMobile}
+              className={`mt-3.5 flex min-h-[52px] w-full items-center justify-center gap-2 rounded-[12px] px-4 font-display text-[15px] font-semibold text-[#ffffff] transition-colors md:hidden ${style.cta}`}
+            >
+              <MapIcon className="h-[18px] w-[18px] shrink-0" aria-hidden="true" />
+              Ver recorrido en el mapa
+            </button>
+          )}
+        </div>
+
+        {/* 2-tab clean selector */}
+        <div
+          role="tablist"
+          aria-label="Información del ramal"
+          className="grid grid-cols-2 gap-1 rounded-[12px] border border-[#262626] bg-[#0a0a0a] p-1"
+        >
+          <button
+            type="button"
+            role="tab"
+            id="saeta-detail-tab-stops"
+            aria-selected={detailTab === 'stops'}
+            aria-controls="saeta-detail-panel-stops"
+            onClick={() => setDetailTab('stops')}
+            className={`min-h-[48px] rounded-[10px] px-2 text-[13px] leading-tight transition-colors tabular-nums sm:text-[14px] ${
+              detailTab === 'stops'
+                ? 'bg-[#ffffff] font-semibold text-[#000000]'
+                : 'font-medium text-[#b5bdba] hover:bg-[#161616] hover:text-[#ffffff]'
+            }`}
+          >
+            Paradas ({sortedStops.length})
+          </button>
+          <button
+            type="button"
+            role="tab"
+            id="saeta-detail-tab-route"
+            aria-selected={detailTab === 'route'}
+            aria-controls="saeta-detail-panel-route"
+            onClick={() => setDetailTab('route')}
+            className={`min-h-[48px] rounded-[10px] px-2 text-[13px] leading-tight transition-colors sm:text-[14px] ${
+              detailTab === 'route'
+                ? 'bg-[#ffffff] font-semibold text-[#000000]'
+                : 'font-medium text-[#b5bdba] hover:bg-[#161616] hover:text-[#ffffff]'
+            }`}
+          >
+            Recorrido y barrios
+          </button>
+        </div>
+
+        {/* Tab 1: Paradas */}
+        {detailTab === 'stops' && (
+          <div
+            role="tabpanel"
+            id="saeta-detail-panel-stops"
+            aria-labelledby="saeta-detail-tab-stops"
+            className="min-w-0 space-y-3"
+          >
+            {sortedStops.length > 10 && (
+              <div className="space-y-1.5">
+                <label htmlFor="saeta-stop-filter" className="sr-only">
+                  Filtrar parada o calle
+                </label>
+                <div className="flex min-h-[48px] w-full items-center rounded-[12px] border border-[#262626] bg-[#0a0a0a] transition-colors focus-within:border-[#ffffff] focus-within:ring-1 focus-within:ring-[#ffffff]">
+                  <Search
+                    className="ml-3 h-[18px] w-[18px] shrink-0 text-[#b5bdba]"
+                    aria-hidden="true"
+                  />
+                  <input
+                    id="saeta-stop-filter"
+                    type="text"
+                    value={stopQuery}
+                    onChange={(event) => setStopQuery(event.target.value)}
+                    placeholder="Filtrar parada o calle…"
+                    autoComplete="off"
+                    className="min-h-[48px] min-w-0 flex-1 bg-transparent px-2 text-[15px] text-[#ffffff] placeholder:text-[#9ca6a2] outline-none focus-visible:outline-none"
+                  />
+                  {hasStopQuery && (
+                    <button
+                      type="button"
+                      onClick={() => setStopQuery('')}
+                      aria-label="Limpiar filtro de paradas"
+                      title="Limpiar filtro de paradas"
+                      className="flex min-h-[48px] min-w-[48px] shrink-0 items-center justify-center rounded-r-[11px] text-[#b5bdba] transition-colors hover:bg-[#1a1a1a] hover:text-[#ffffff]"
+                    >
+                      <X className="h-[18px] w-[18px]" aria-hidden="true" />
+                    </button>
+                  )}
+                </div>
+                {hasStopQuery && (
+                  <p
+                    aria-live="polite"
+                    className="text-[12px] text-[#b5bdba] tabular-nums"
+                  >
+                    {filteredStops.length === 0
+                      ? `Sin paradas para «${stopQuery.trim()}».`
+                      : `${filteredStops.length} ${
+                          filteredStops.length === 1
+                            ? 'parada encontrada'
+                            : 'paradas encontradas'
+                        }.`}
+                  </p>
+                )}
+              </div>
+            )}
+
+            <p className="text-[13px] leading-snug text-[#b5bdba]">
+              Tocá &ldquo;Salir&rdquo; o &ldquo;Llegar&rdquo; para calcular tu
+              viaje desde esa parada.
+            </p>
+
+            {displayedStops.length === 0 ? (
+              <div className="rounded-[12px] border border-[#262626] bg-[#0a0a0a] px-4 py-4 text-[14px] text-[#ffffff]">
+                <p>No encontramos paradas que coincidan con tu búsqueda.</p>
+                <button
+                  type="button"
+                  onClick={() => setStopQuery('')}
+                  className="mt-2 inline-flex min-h-[48px] items-center justify-center rounded-[10px] bg-[#ffffff] px-4 font-display text-[14px] font-semibold text-[#000000] transition-colors hover:bg-[#e6e6e6]"
+                >
+                  Ver todas las paradas
+                </button>
+              </div>
+            ) : (
+              <>
+                <ol className="divide-y divide-[#262626]">
+                  {displayedStops.map(({ stop, displayNumber }) => (
+                    <li
+                      key={stop.id}
+                      className="flex min-w-0 items-center justify-between gap-2 py-3"
+                    >
+                      <div className="flex min-w-0 flex-1 items-center gap-2.5">
+                        <span
+                          className={`font-tabular flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-[12px] font-semibold ${style.tintBg} ${style.tintInk}`}
+                        >
+                          {displayNumber}
+                        </span>
+                        <div className="min-w-0 flex-1">
+                          <p className="text-[15px] font-medium leading-snug text-[#ffffff] break-words">
+                            {stop.name}
+                          </p>
+                          {stop.street &&
+                            normalizeText(stop.street) !==
+                              normalizeText(stop.name) && (
+                              <p className="text-[12px] leading-snug text-[#b5bdba] break-words">
+                                {stop.street}
+                              </p>
+                            )}
+                        </div>
+                      </div>
+
+                      <div className="flex shrink-0 items-center gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() =>
+                            onSetOriginFromStop(
+                              stopToNamedPlace(stop, selectedBranch)
+                            )
+                          }
+                          aria-label={`Salir desde ${stop.name}`}
+                          className="min-h-[48px] min-w-[66px] rounded-[10px] bg-[#141414] px-2.5 text-[13px] font-semibold text-[#ffffff] transition-colors hover:bg-[#222222]"
+                        >
+                          Salir
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            onSetDestinationFromStop(
+                              stopToNamedPlace(stop, selectedBranch)
+                            )
+                          }
+                          aria-label={`Llegar hasta ${stop.name}`}
+                          className="min-h-[48px] min-w-[66px] rounded-[10px] bg-[#220807] px-2.5 text-[13px] font-semibold text-[#ff9b95] transition-colors hover:bg-[#330d0b]"
+                        >
+                          Llegar
+                        </button>
+                      </div>
+                    </li>
+                  ))}
+                </ol>
+
+                {remainingStopsCount > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => setVisibleStopsCount(sortedStops.length)}
+                    className="flex min-h-[48px] w-full items-center justify-center rounded-[12px] border border-[#262626] bg-[#0a0a0a] px-4 font-display text-[14px] font-semibold text-[#ffffff] transition-colors hover:bg-[#161616]"
+                  >
+                    Mostrar todas las paradas ({remainingStopsCount} más)
+                  </button>
+                )}
+              </>
+            )}
+          </div>
+        )}
+
+        {/* Tab 2: Recorrido y barrios */}
+        {detailTab === 'route' && (
+          <div
+            role="tabpanel"
+            id="saeta-detail-panel-route"
+            aria-labelledby="saeta-detail-tab-route"
+            className="min-w-0 divide-y divide-[#262626]"
+          >
+            {hasTerminal && (
+              <div className="space-y-1.5 py-3.5 first:pt-1">
+                <h3 className="font-display text-[14px] font-bold text-[#ffffff]">
+                  Terminal de línea
+                </h3>
+                <p className="text-[14px] leading-relaxed text-[#b5bdba] break-words">
+                  {selectedBranch.terminal}
+                </p>
+              </div>
+            )}
+
+            {selectedBranch.barrios.length > 0 && (
+              <div className="space-y-2 py-3.5 first:pt-1">
+                <h3 className="font-display text-[14px] font-bold text-[#ffffff]">
+                  Barrios y zonas
+                </h3>
+                <div className="flex flex-wrap gap-1.5">
+                  {selectedBranch.barrios.map((barrio, barrioIndex) => (
+                    <span
+                      key={`${barrio}-${barrioIndex}`}
+                      className="rounded-full bg-[#121212] px-3 py-1 text-[13px] font-medium text-[#ffffff]"
+                    >
+                      {barrio}
+                    </span>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            <div className="space-y-1.5 py-3.5 first:pt-1">
+              <h3 className="font-display text-[14px] font-bold text-[#ffffff]">
+                Recorrido oficial calle por calle
+              </h3>
+              <p className="text-[14px] leading-relaxed text-[#b5bdba] break-words">
+                {selectedBranch.recorridoLiteral}
+              </p>
+            </div>
+          </div>
+        )}
+      </section>
+    );
+  }
+
+  // ===================== MODO 1: CATÁLOGO DIRECTO =====================
+  return (
+    <section
+      aria-labelledby="saeta-lines-heading"
+      className="w-full min-w-0 space-y-4"
+    >
+      <div>
+        <h2
+          id="saeta-lines-heading"
+          className="font-display text-[25px] font-bold leading-tight tracking-[-0.025em] text-[#ffffff]"
+        >
+          Líneas SAETA
+        </h2>
+        <p className="mt-1 text-[15px] leading-snug text-[#b5bdba]">
+          Elegí una línea para ver su recorrido y paradas.
+        </p>
+      </div>
+
+      {/* Wide search field */}
+      <div className="space-y-1.5">
+        <label htmlFor="saeta-lines-search" className="sr-only">
+          Buscá línea, barrio o calle
+        </label>
+        <div className="flex min-h-[52px] w-full items-center rounded-[12px] border border-[#262626] bg-[#0a0a0a] transition-colors focus-within:border-[#ffffff] focus-within:ring-1 focus-within:ring-[#ffffff]">
+          <Search
+            className="ml-3.5 h-[19px] w-[19px] shrink-0 text-[#b5bdba]"
+            aria-hidden="true"
+          />
+          <input
+            id="saeta-lines-search"
+            type="text"
+            value={query}
+            onChange={(event) => setQuery(event.target.value)}
+            placeholder="Buscá línea, barrio o calle…"
+            autoComplete="off"
+            className="min-h-[52px] min-w-0 flex-1 bg-transparent px-2.5 text-[16px] text-[#ffffff] placeholder:text-[#9ca6a2] outline-none focus-visible:outline-none"
+          />
+          {hasQuery && (
+            <button
+              type="button"
+              onClick={() => setQuery('')}
+              aria-label="Limpiar búsqueda"
+              title="Limpiar búsqueda"
+              className="flex h-[52px] min-h-[48px] w-[52px] min-w-[48px] shrink-0 items-center justify-center rounded-r-[11px] text-[#b5bdba] transition-colors hover:bg-[#1a1a1a] hover:text-[#ffffff]"
+            >
+              <X className="h-[19px] w-[19px]" aria-hidden="true" />
+            </button>
+          )}
+        </div>
+        {hasQuery && (
+          <p
+            aria-live="polite"
+            className="text-[13px] text-[#b5bdba] tabular-nums"
+          >
+            {filteredBranches.length === 0
+              ? `No encontramos líneas ni paradas para «${query.trim()}».`
+              : `${formatBranchCount(filteredBranches.length)} ${
+                  filteredBranches.length === 1 ? 'encontrado' : 'encontrados'
+                } en las 3 categorías.`}
+          </p>
+        )}
+      </div>
+
+      {/* 3 always-visible category tabs when not searching */}
+      {!hasQuery && (
+        <div
+          role="tablist"
+          aria-label="Categorías de líneas SAETA"
+          className="grid grid-cols-3 gap-1.5 sm:gap-2"
+        >
+          {CATEGORY_ORDER.map((categoryId) => {
+            const isActive = activeCategory === categoryId;
+            const style = CATEGORY_STYLES[categoryId];
+            const meta = CATEGORY_META[categoryId];
+
+            return (
+              <button
+                key={categoryId}
+                type="button"
+                role="tab"
+                aria-selected={isActive}
+                onClick={() => setActiveCategory(categoryId)}
+                className={`flex min-h-[52px] min-w-0 flex-col items-center justify-center rounded-[12px] px-1.5 py-2 text-center leading-tight transition-colors ${
+                  isActive ? style.tabActive : style.tabInactive
+                }`}
+              >
+                <span className="font-display text-[12px] font-bold whitespace-nowrap sm:text-[13px]">
+                  {meta.label}
+                </span>
+                <span className="font-tabular mt-0.5 inline-flex items-center rounded-full bg-[#000000] px-2 py-0.5 text-[12px] font-semibold leading-none text-[#ffffff]">
+                  {categoryCounts[categoryId]}
+                </span>
+              </button>
+            );
+          })}
+        </div>
+      )}
+
+      {/* Empty search state */}
+      {hasQuery && filteredBranches.length === 0 && (
+        <div className="rounded-[12px] border border-[#262626] bg-[#0a0a0a] px-4 py-4 text-[14px] text-[#ffffff]">
+          <p className="leading-snug">
+            Probá con un código (1A, 6D, 7E, TNS), un corredor, un barrio o una
+            localidad.
+          </p>
+          <button
+            type="button"
+            onClick={() => setQuery('')}
+            className="mt-2.5 inline-flex min-h-[48px] items-center justify-center rounded-[10px] bg-[#ffffff] px-4 font-display text-[14px] font-semibold text-[#000000] transition-colors hover:bg-[#e6e6e6]"
+          >
+            Limpiar búsqueda
+          </button>
+        </div>
+      )}
+
+      {/* Direct corridor & branch chips list (one tap to open any branch) */}
+      <div className="min-w-0">
+        {visibleGroups.map((group) => {
+          const style = CATEGORY_STYLES[group.id];
+          const groupBranchTotal = group.corridors.reduce(
+            (sum, corridor) => sum + corridor.branches.length,
+            0
+          );
+
+          return (
+            <div
+              key={group.id}
+              className={hasQuery ? 'mb-5 last:mb-0' : 'min-w-0'}
+            >
+              {hasQuery && (
+                <div className="mb-2 flex items-center gap-2 border-b border-[#262626] pb-2">
+                  <span
+                    className={`font-display inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[12px] font-bold leading-none text-[#ffffff] ${style.badgeBg}`}
+                  >
+                    <CategoryIcon
+                      category={group.id}
+                      className="h-3.5 w-3.5 shrink-0"
+                    />
+                    {CATEGORY_META[group.id].label}
+                  </span>
+                  <span className="font-tabular text-[13px] text-[#b5bdba]">
+                    {formatBranchCount(groupBranchTotal)}
+                  </span>
+                </div>
+              )}
+
+              <div className="min-w-0">
+                {group.corridors.map((corridor) => (
+                  <div
+                    key={corridor.id}
+                    className="min-w-0 border-b border-[#262626] py-4 first:pt-2 last:border-b-0"
+                  >
+                    <div className="flex items-baseline justify-between gap-2">
+                      <h3 className="font-display text-[17px] font-bold leading-snug text-[#ffffff] break-words">
+                        {corridor.name}
+                      </h3>
+                      <span className="font-tabular shrink-0 whitespace-nowrap text-[13px] text-[#b5bdba]">
+                        {formatBranchCount(corridor.branches.length)}
+                      </span>
+                    </div>
+
+                    <div className="mt-2.5 flex flex-wrap gap-2">
+                      {corridor.branches.map((branch) => {
+                        const shortLabel = getShortBranchLabel(branch);
+
+                        return (
+                          <button
+                            key={branch.id}
+                            type="button"
+                            onClick={() => onSelectBranch(branch)}
+                            className="inline-flex min-h-[48px] max-w-full items-center gap-2 rounded-[12px] border border-[#262626] bg-[#0a0a0a] px-3 py-1.5 text-left text-[#ffffff] transition-colors hover:bg-[#161616]"
+                          >
+                            <span
+                              className={`font-display inline-flex shrink-0 items-center justify-center rounded-[8px] px-2.5 py-1 text-[13px] font-bold leading-none text-[#ffffff] tabular-nums whitespace-nowrap ${style.badgeBg}`}
+                            >
+                              {branch.code}
+                            </span>
+                            {shortLabel && (
+                              <span className="text-[14px] font-semibold leading-snug text-[#ffffff] break-words">
+                                {shortLabel}
+                              </span>
+                            )}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          );
+        })}
+      </div>
+    </section>
+  );
+}
