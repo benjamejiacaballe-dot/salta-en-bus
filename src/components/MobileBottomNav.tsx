@@ -1,5 +1,10 @@
-import { Bus, Map as MapIcon, Navigation, Upload } from 'lucide-react';
-import type { ComponentType } from 'react';
+import {
+  Bus,
+  MapTrifold,
+  NavigationArrow,
+  UploadSimple,
+  type Icon as PhosphorIcon,
+} from '@phosphor-icons/react';
 import type { MobileView } from '../types/transit';
 
 export interface MobileBottomNavProps {
@@ -10,12 +15,12 @@ export interface MobileBottomNavProps {
 const MOBILE_NAV_ITEMS: {
   id: MobileView;
   label: string;
-  Icon: ComponentType<{ className?: string; 'aria-hidden'?: boolean }>;
+  Icon: PhosphorIcon;
 }[] = [
-  { id: 'plan', label: 'Viaje', Icon: Navigation },
-  { id: 'map', label: 'Mapa', Icon: MapIcon },
+  { id: 'plan', label: 'Viaje', Icon: NavigationArrow },
+  { id: 'map', label: 'Mapa', Icon: MapTrifold },
   { id: 'lines', label: 'Líneas', Icon: Bus },
-  { id: 'import', label: 'Datos', Icon: Upload },
+  { id: 'import', label: 'Datos', Icon: UploadSimple },
 ];
 
 export function MobileBottomNav({ activeView, onChangeView }: MobileBottomNavProps) {
@@ -33,18 +38,23 @@ export function MobileBottomNav({ activeView, onChangeView }: MobileBottomNavPro
               type="button"
               onClick={() => onChangeView(id)}
               aria-current={isActive ? 'page' : undefined}
-              className={`min-h-[56px] min-w-[48px] w-full h-full px-1 flex flex-col items-center justify-center gap-1 text-[12px] font-semibold leading-none whitespace-nowrap transition-colors cursor-pointer ${
+              className={`salta-press min-h-[56px] min-w-[48px] w-full h-full px-1 flex flex-col items-center justify-center gap-1 text-[12px] font-semibold leading-none whitespace-nowrap cursor-pointer ${
                 isActive
-                  ? 'text-[#ff9b95]'
-                  : 'text-[#b5bdba] hover:text-[#ffffff] hover:bg-[#0d0d0d]'
+                  ? 'text-[#ffbeb9]'
+                  : 'text-[#c8d0cd] hover:text-[#ffffff] hover:bg-[#0a0a0a]'
               }`}
             >
               <span
                 className={`inline-flex items-center justify-center w-14 h-8 rounded-full transition-colors ${
-                  isActive ? 'bg-[#220807] text-[#ff9b95]' : 'bg-transparent text-current'
+                  isActive ? 'bg-[#220807] text-[#ffbeb9]' : 'bg-transparent text-current'
                 }`}
               >
-                <Icon className="w-5 h-5 shrink-0" aria-hidden={true} />
+                <Icon
+                  size={20}
+                  weight={isActive ? 'bold' : 'regular'}
+                  className="w-5 h-5 shrink-0"
+                  aria-hidden="true"
+                />
               </span>
               <span>{label}</span>
             </button>

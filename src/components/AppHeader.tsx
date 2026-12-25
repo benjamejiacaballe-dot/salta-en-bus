@@ -1,5 +1,9 @@
-import { Bus, Navigation, Upload } from 'lucide-react';
-import type { ComponentType } from 'react';
+import {
+  Bus,
+  NavigationArrow,
+  UploadSimple,
+  type Icon as PhosphorIcon,
+} from '@phosphor-icons/react';
 import type { WorkspaceTab } from '../types/transit';
 
 export interface AppHeaderProps {
@@ -12,11 +16,11 @@ export interface AppHeaderProps {
 const NAV_ITEMS: {
   id: WorkspaceTab;
   label: string;
-  Icon: ComponentType<{ className?: string; 'aria-hidden'?: boolean }>;
+  Icon: PhosphorIcon;
 }[] = [
-  { id: 'plan', label: '¿Cómo ir?', Icon: Navigation },
+  { id: 'plan', label: '¿Cómo ir?', Icon: NavigationArrow },
   { id: 'lines', label: 'Líneas SAETA', Icon: Bus },
-  { id: 'import', label: 'Cargar datos', Icon: Upload },
+  { id: 'import', label: 'Cargar datos', Icon: UploadSimple },
 ];
 
 export function AppHeader({
@@ -65,7 +69,7 @@ export function AppHeader({
 
       <nav
         aria-label="Secciones principales"
-        className="hidden md:flex items-center gap-1.5 shrink-0"
+        className="hidden md:flex items-center gap-2 shrink-0"
       >
         {NAV_ITEMS.map(({ id, label, Icon }) => {
           const isActive = activeTab === id;
@@ -75,13 +79,18 @@ export function AppHeader({
               type="button"
               onClick={() => onTabChange(id)}
               aria-current={isActive ? 'page' : undefined}
-              className={`min-h-[48px] min-w-[48px] px-3.5 lg:px-4 rounded-[12px] inline-flex items-center gap-1.5 lg:gap-2 text-[14px] lg:text-[15px] font-semibold whitespace-nowrap transition-colors cursor-pointer ${
+              className={`salta-press min-h-[48px] min-w-[48px] px-3.5 lg:px-4 rounded-[12px] inline-flex items-center gap-1.5 lg:gap-2 text-[14px] lg:text-[15px] font-semibold whitespace-nowrap cursor-pointer ${
                 isActive
                   ? 'bg-[#ffffff] text-[#000000]'
-                  : 'text-[#b5bdba] hover:bg-[#141414] hover:text-[#ffffff]'
+                  : 'text-[#c8d0cd] hover:bg-[#121212] hover:text-[#ffffff]'
               }`}
             >
-              <Icon className="w-4 h-4 shrink-0" aria-hidden={true} />
+              <Icon
+                size={18}
+                weight={isActive ? 'bold' : 'regular'}
+                className="w-[18px] h-[18px] shrink-0"
+                aria-hidden="true"
+              />
               <span>{label}</span>
             </button>
           );
@@ -89,7 +98,7 @@ export function AppHeader({
       </nav>
 
       <div
-        className="hidden lg:inline-flex items-center gap-1.5 text-[12px] font-tabular text-[#b5bdba] bg-[#121212] px-3.5 py-1.5 rounded-full whitespace-nowrap shrink-0"
+        className="hidden lg:inline-flex items-center gap-1.5 text-[12px] font-tabular text-[#c8d0cd] bg-[#121212] border border-[#262626] px-3.5 py-1.5 rounded-full whitespace-nowrap shrink-0"
         aria-label={
           customLabel
             ? `${totalBranches} ${officialLabel}, ${customBranchesCount} ${customBranchesCount === 1 ? 'propio' : 'propios'}`

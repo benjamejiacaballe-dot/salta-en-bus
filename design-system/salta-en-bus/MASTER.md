@@ -1,51 +1,43 @@
-# Design System — Salta en Bus (MASTER · Negro Puro OLED)
+# Design System — Salta en Bus (MASTER · Playbook Maestro 2026 · Negro Puro OLED)
 
-Sistema de diseño cerrado **Negro Puro OLED (`#000000`)** para **Salta en Bus**, diseñado para legibilidad nocturna y diurna de máximo contraste sin grises lavados, conservando la identidad cartográfica salteña.
+> Fuente canónica operativa sincronizada con [DESIGN.md](../../DESIGN.md) y [PRODUCT.md](../../PRODUCT.md).
 
 ## 1. Dirección y Modo
-- **Modo:** `Operate` (herramienta operativa directa sobre mapa + panel de cálculo, sin hero de marketing ni relleno).
-- **Superficie:** **Negro puro real (`#000000`)** en `html`, `body`, cabecera, panel lateral, barra móvil inferior, contenedor del mapa, fondo de tierra del mapa vectorial (`land`) y tira de leyenda. Prohibido usar grises lavados (`#1f2937`, `#27272a`, `#18181b`, `#1e293b`) como fondo de pantalla o panel.
-- **Patrón estructural:** `surveyor` (mapa nativo offline enlazado con planificador A→B con GPS y explorador directo de 1 toque).
-- **Tono de voz:** Español rioplatense/salteño claro y accionable ("¿A dónde vas?", "Desde mi ubicación", "Hasta mi ubicación", "Más rápida", "Directa", "Menos caminata", "Líneas SAETA", "Cargar datos").
-- **Alcance estricto SAETA:** Solo 3 casillas activas — **URBANO**, **METROPOLITANO**, **TRONCALES**.
+- **Modo:** `Operate` (herramienta operativa directa sobre mapa nativo sin conexión + panel de cálculo A→B con GPS y favoritos locales).
+- **Superficie:** **Negro puro real (`#000000`)** en `html`, `body`, cabecera, panel lateral, tab bar móvil, contenedor del mapa y tierra vectorial (`land`).
+- **Alcance estricto SAETA:** **URBANO** (38), **METROPOLITANO** (24), **TRONCALES** (6) — total 68 ramales oficiales.
 
-## 2. Paleta Hexadecimal Cerrada (Negro Puro OLED · WCAG 2.1 AA/AAA)
-| Token CSS | Hex | Uso | Contraste verificado |
-| --- | --- | --- | --- |
-| `--bg-canvas` | `#000000` | Fondo general negro puro OLED | Base |
-| `--bg-surface` | `#000000` | Panel lateral, cabecera, navegación y mapa | Base |
-| `--bg-elevated` | `#0A0A0A` | Campos, tarjetas activas, controles flotantes, popups | Base OLED |
-| `--bg-subtle` | `#121212` | Chips neutros y badges secundarios | Base OLED |
-| `--border-hairline` | `#262626` | Divisores `1px` entre filas, inputs y paneles | Estructural |
-| `--ink-primary` | `#FFFFFF` | Texto principal, títulos, cifras tabulares, CTA invertido | `21.0:1` sobre `#000000` |
-| `--ink-secondary` | `#B5BDBA` | Metadatos, etiquetas secundarias, ayudas | `11.1:1` sobre `#000000` |
-| `--accent-primary` | `#C42B23` | Acción de acento + **URBANO** (Rojo Poncho OLED) | `5.2:1` con texto `#FFFFFF` |
-| `--accent-primary-hover` | `#A8221B` | Hover/active **URBANO** | `6.7:1` con texto `#FFFFFF` |
-| `--accent-primary-tint` | `#220807` | Superficie suave **URBANO** | `9.5:1` con tinta `#FF9B95` |
-| `--accent-primary-ink` | `#FF9B95` | Texto sobre tint **URBANO** | `9.5:1` sobre `#220807` |
-| `--map-stroke-urbano` | `#EF443B` | Trazo de **URBANO** sobre mapa `#000000` | Alto contraste |
-| `--cat-metro` | `#167863` | **METROPOLITANO** (Verde Yungas OLED) | `5.3:1` con texto `#FFFFFF` |
-| `--cat-metro-tint` | `#06211B` | Superficie suave **METROPOLITANO** | `11.6:1` con tinta `#7BE6CD` |
-| `--cat-metro-ink` | `#7BE6CD` | Texto sobre tint **METROPOLITANO** | `11.6:1` sobre `#06211B` |
-| `--map-stroke-metro` | `#28B899` | Trazo de **METROPOLITANO** sobre mapa `#000000` | Alto contraste |
-| `--cat-troncal` | `#A85008` | **TRONCALES** (Ámbar Quebrada OLED) | `5.3:1` con texto `#FFFFFF` |
-| `--cat-troncal-tint` | `#211103` | Superficie suave **TRONCALES** | `10.7:1` con tinta `#FFBA7A` |
-| `--cat-troncal-ink` | `#FFBA7A` | Texto sobre tint **TRONCALES** | `10.7:1` sobre `#211103` |
-| `--map-stroke-troncal` | `#F08C2E` | Trazo de **TRONCALES** sobre mapa `#000000` | Alto contraste |
-| `--walk-stroke` | `#9BC0D6` | Trazo punteado de caminata e íconos peatonales | `10.8:1` sobre `#000000` |
-| `--focus-ring` | `#FFFFFF` | Anillo `focus-visible` de `2px` con offset `2px` | `21.0:1` |
+## 2. Paleta Dual Auditada (WCAG 2.2 AA/AAA + APCA `|Lc| >= 76`)
+| Token CSS | Hex | Uso | WCAG 2.2 | APCA Lc |
+| --- | --- | --- | --- | --- |
+| `--bg-canvas` | `#000000` | Fondo general negro puro OLED | Base | Base |
+| `--bg-elevated` | `#0A0A0A` | Campos, tarjetas activas, popups, toast | Base OLED | Base OLED |
+| `--bg-subtle` | `#121212` | Chips neutros y badges secundarios | Base OLED | Base OLED |
+| `--border-hairline` | `#262626` | Divisores decorativos `1px` | Decorativo | — |
+| `--border-control` | `#5E5E5E` | Borde controles sobre `#000000` | `3.24:1` (SC 1.4.11) | `-19.7` |
+| `--border-control-elevated` | `#666666` | Borde controles sobre `#0A0A0A` | `3.45:1` (SC 1.4.11) | `-22.9` |
+| `--ink-primary` | `#FFFFFF` | Texto principal, títulos, CTA invertido | `21.00:1 AAA` | `-107.9` |
+| `--ink-secondary` | `#C8D0CD` | Metadatos, etiquetas, ayudas (sin halación) | `13.36:1 AAA` | `-76.9` (`-76.4` sobre `#121212`) |
+| `--accent-primary` | `#C42B23` | **URBANO** (Rojo Poncho OLED) | `5.65:1 AA` c/ `#FFFFFF` | `-82.0` |
+| `--accent-primary-hover` | `#A8221B` | Hover/active **URBANO** | `6.7:1 AA` | — |
+| `--accent-primary-tint` / `ink` | `#220807` / `#FFBEB9` | Superficie y texto **URBANO** | `12.04:1 AAA` | `-76.2` |
+| `--cat-metro` | `#167863` | **METROPOLITANO** (Verde Yungas OLED) | `5.38:1 AA` c/ `#FFFFFF` | `-81.8` |
+| `--cat-metro-tint` / `ink` | `#06211B` / `#7BE6CD` | Superficie y texto **METROPOLITANO** | `11.31:1 AAA` | `-78.4` |
+| `--cat-troncal` | `#A85008` | **TRONCALES** (Ámbar Quebrada OLED) | `5.50:1 AA` c/ `#FFFFFF` | `-82.2` |
+| `--cat-troncal-tint` / `ink` | `#211103` / `#FFCB99` | Superficie y texto **TRONCALES** | `12.44:1 AAA` | `-80.1` |
+| `--walk-stroke` | `#B2D3E6` | Caminata sobre `#000000` | `13.35:1 AAA` | `-76.9` |
+| `--gps-ink` | `#96D5FF` | Estado GPS activo sobre `#0A0A0A` | `12.50:1 AAA` | `-76.5` |
 
-## 3. Sistema Tipográfico Jerarquizado
-- **Display / Títulos / Códigos de línea:** `'Bricolage Grotesque', system-ui, sans-serif` (600, 700, 800)
-- **Cuerpo e interfaz:** `'IBM Plex Sans', system-ui, sans-serif` (400, 500, 600, 700)
-- **Datos tabulares:** `'IBM Plex Mono', ui-monospace, monospace` (`font-variant-numeric: tabular-nums`)
-- **Mínimo absoluto:** `12px` (`0.75rem`) — prohibido `< 12px`. Base legible: `16px`.
+## 3. Tipografía Autoalojada (Zero-CLS) & Iconografía
+- **Display:** `Bricolage Grotesque Variable` (`@fontsource-variable/bricolage-grotesque`)
+- **UI / Cuerpo:** `Geist Variable` (`@fontsource-variable/geist`)
+- **Tabular / Mono:** `JetBrains Mono Variable` (`@fontsource-variable/jetbrains-mono`)
+- **Íconos:** `@phosphor-icons/react` (`regular` base, `bold` activo/badge) — `lucide-react` eliminado.
 
-## 4. Retícula y Espaciado (base 8pt)
-- **Desktop (`1440×900`):** Barra superior `64px`, cuerpo `md:grid-cols-[400px_minmax(0,1fr)] xl:grid-cols-[480px_minmax(0,1fr)]`.
-- **Móvil (`390×844`):** Barra superior `64px` + barra inferior `68px` (`Viaje`, `Mapa`, `Líneas`, `Datos`), `0` desborde horizontal.
-
-## 5. Componentes Base e Interacción
-- **Áreas táctiles:** Todo control interactivo mide **mínimo `48px × 48px`**.
-- **Elevación única:** Borde `1px solid #262626` sobre superficies `#000000`/`#0A0A0A`, o sombra oscura sin borde en controles flotantes del mapa. Sin nested-cards ni degradados IA.
-- **Geolocalización GPS:** Botones explícitos **Desde mi ubicación** y **Hasta mi ubicación** + opción dentro del autocomplete + botón **Mi ubicación** en el mapa. Solicita permiso estándar del navegador con mensajes claros en español.
+## 4. Componentes e Interacción (Playbook Maestro 2026)
+- Áreas táctiles `>= 48px × 48px`, foco visible bicolor `#FFFFFF` + `#000000`.
+- Glassmorphism acotado (`.salta-glass`, máx. `blur(12px)`) con respaldo sólido en `prefers-reduced-transparency` y `forced-colors`.
+- `SaltaBottomSheet` móvil (3 snap points + botones 1-toque WCAG 2.5.1/2.5.7 + `Escape`).
+- `SaltaToast` con `role="status"`, `aria-live="polite"` y acción reversible **Deshacer**.
+- Física de movimiento Emil Kowalski (`< 300ms`, solo `transform` y `opacity`, salida ~22% más rápida, `prefers-reduced-motion` y `@media (hover: hover) and (pointer: fine)`).
+- SEO 2026: OG `1200×630` PNG `< 300 KB`, JSON-LD `WebApplication` + `FAQPage`, `robots.txt`, `sitemap.xml`, sin Google Fonts externas.

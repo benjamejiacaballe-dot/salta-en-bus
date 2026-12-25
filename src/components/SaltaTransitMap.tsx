@@ -1,15 +1,17 @@
 import { useEffect, useRef, useState } from 'react';
 import L from 'leaflet';
 import {
-  ArrowLeft,
+  ArrowsLeftRight,
+  Bus,
+  CircleNotch,
   Compass,
-  Layers,
-  Loader2,
-  LocateFixed,
+  Crosshair,
   Minus,
+  Path,
+  PersonSimpleWalk,
   Plus,
-  Route,
-} from 'lucide-react';
+  Stack,
+} from '@phosphor-icons/react';
 import {
   CATEGORY_META,
   type BusBranch,
@@ -27,6 +29,7 @@ import {
 } from '../map/mapThemes';
 import { SaltaVectorLabelsLayer } from '../map/SaltaVectorLabelsLayer';
 import { SaltaVectorTileLayer } from '../map/SaltaVectorTileLayer';
+import { SaltaBottomSheet } from './SaltaBottomSheet';
 
 export interface SaltaTransitMapProps {
   origin: NamedPlace | null;
@@ -47,7 +50,9 @@ const DEFAULT_ZOOM = 13;
 const STOP_MERGE_DISTANCE_METERS = 320;
 const MIN_BRANCH_PIN_SPACING_PX = 48;
 const TOUCH_TARGET_PX = 48;
-const WALK_STROKE_OLED = '#9bc0d6';
+const WALK_STROKE_OLED = '#b2d3e6';
+const GPS_ACTIVE_OLED = '#96d5ff';
+const TEXT_SECONDARY_OLED = '#c8d0cd';
 const SALTA_BOUNDS = L.latLngBounds(SALTA_MAP_MAX_BOUNDS);
 
 const THEME_SHORT_LABEL: Record<NativeMapThemeId, string> = {
@@ -84,6 +89,14 @@ function haversineMeters(
   return earthRadiusMeters * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
 }
 
+function formatWalkDistance(meters: number): string {
+  const rounded = Math.round(meters);
+  if (rounded >= 1000) {
+    return `${(rounded / 1000).toFixed(1).replace('.', ',')} km`;
+  }
+  return `${rounded} m`;
+}
+
 function createPopupElement(options: PopupContentOptions): HTMLElement {
   const wrap = document.createElement('div');
   wrap.style.display = 'flex';
@@ -91,7 +104,7 @@ function createPopupElement(options: PopupContentOptions): HTMLElement {
   wrap.style.gap = '4px';
   wrap.style.minWidth = '164px';
   wrap.style.maxWidth = '252px';
-  wrap.style.fontFamily = '"IBM Plex Sans", system-ui, sans-serif';
+  wrap.style.fontFamily = '"Geist Variable", system-ui, sans-serif';
   wrap.style.color = '#ffffff';
 
   if (options.badge) {
@@ -102,11 +115,11 @@ function createPopupElement(options: PopupContentOptions): HTMLElement {
     badgeEl.style.padding = '2px 8px';
     badgeEl.style.borderRadius = '9999px';
     badgeEl.style.fontSize = '12px';
-    badgeEl.style.fontWeight = '600';
+    badgeEl.style.fontWeight = '700';
     badgeEl.style.lineHeight = '1.3';
     badgeEl.style.backgroundColor = options.badge.bg;
     badgeEl.style.color = options.badge.color;
-    badgeEl.style.fontFamily = '"Bricolage Grotesque", system-ui, sans-serif';
+    badgeEl.style.fontFamily = '"Bricolage Grotesque Variable", system-ui, sans-serif';
     badgeRow.appendChild(badgeEl);
     wrap.appendChild(badgeRow);
   }
@@ -117,7 +130,7 @@ function createPopupElement(options: PopupContentOptions): HTMLElement {
   titleEl.style.fontWeight = '700';
   titleEl.style.lineHeight = '1.25';
   titleEl.style.color = '#ffffff';
-  titleEl.style.fontFamily = '"Bricolage Grotesque", system-ui, sans-serif';
+  titleEl.style.fontFamily = '"Bricolage Grotesque Variable", system-ui, sans-serif';
   wrap.appendChild(titleEl);
 
   if (options.subtitle) {
@@ -125,7 +138,7 @@ function createPopupElement(options: PopupContentOptions): HTMLElement {
     subEl.textContent = options.subtitle;
     subEl.style.fontSize = '13px';
     subEl.style.lineHeight = '1.35';
-    subEl.style.color = '#b5bdba';
+    subEl.style.color = TEXT_SECONDARY_OLED;
     wrap.appendChild(subEl);
   }
 
@@ -140,8 +153,8 @@ function createPopupElement(options: PopupContentOptions): HTMLElement {
       lineEl.textContent = line;
       lineEl.style.fontSize = '12.5px';
       lineEl.style.lineHeight = '1.35';
-      lineEl.style.color = '#b5bdba';
-      lineEl.style.fontFamily = '"IBM Plex Mono", ui-monospace, monospace';
+      lineEl.style.color = TEXT_SECONDARY_OLED;
+      lineEl.style.fontFamily = '"JetBrains Mono Variable", ui-monospace, monospace';
       lineEl.style.fontVariantNumeric = 'tabular-nums';
       listEl.appendChild(lineEl);
     }
@@ -188,8 +201,8 @@ function createPinIcon(options: {
   badge.style.fontWeight = '700';
   badge.style.lineHeight = '1';
   badge.style.fontFamily = options.tabular
-    ? '"IBM Plex Mono", ui-monospace, monospace'
-    : '"Bricolage Grotesque", system-ui, sans-serif';
+    ? '"JetBrains Mono Variable", ui-monospace, monospace'
+    : '"Bricolage Grotesque Variable", system-ui, sans-serif';
   if (options.tabular) {
     badge.style.fontVariantNumeric = 'tabular-nums';
   }
@@ -222,7 +235,7 @@ function createUserLocationIcon(): L.DivIcon {
   outerDot.style.width = '18px';
   outerDot.style.height = '18px';
   outerDot.style.borderRadius = '9999px';
-  outerDot.style.backgroundColor = '#38bdf8';
+  outerDot.style.backgroundColor = GPS_ACTIVE_OLED;
   outerDot.style.border = '3px solid #ffffff';
   outerDot.style.boxSizing = 'border-box';
   outerDot.style.display = 'flex';
@@ -396,6 +409,13 @@ function getMobileContextSummary(
     return `${codes} · ${selectedRoute.totalMinutes} min · ${transfersLabel}`;
   }
   return null;
+}
+
+function getRouteSheetTitle(selectedRoute: ComputedRoute): string {
+  const busLegs = selectedRoute.legs.filter((leg) => leg.type === 'bus');
+  if (busLegs.length === 0) return 'Caminata directa';
+  if (busLegs.length === 1) return `Tomá el ${busLegs[0].branchCode} directo`;
+  return `Combiná ${busLegs.map((leg) => leg.branchCode).join(' + ')}`;
 }
 
 export function SaltaTransitMap({
@@ -573,9 +593,9 @@ export function SaltaTransitMap({
 
     L.circle([userLocation.lat, userLocation.lng], {
       radius: accuracyRadius,
-      color: '#38bdf8',
+      color: GPS_ACTIVE_OLED,
       weight: 1,
-      fillColor: '#38bdf8',
+      fillColor: GPS_ACTIVE_OLED,
       fillOpacity: 0.14,
       interactive: false,
     }).addTo(group);
@@ -587,7 +607,7 @@ export function SaltaTransitMap({
 
     userMarker.bindPopup(
       createPopupElement({
-        badge: { text: 'GPS', bg: '#072230', color: '#7dd3fc' },
+        badge: { text: 'GPS', bg: '#072230', color: GPS_ACTIVE_OLED },
         title: 'Tu ubicación actual',
         subtitle: userLocation.accuracyMeters
           ? `Precisión aprox.: ±${Math.round(userLocation.accuracyMeters)} m`
@@ -623,7 +643,7 @@ export function SaltaTransitMap({
       if (pendingFitRef.current && pendingFitRef.current.isValid()) {
         currentMap.fitBounds(pendingFitRef.current, {
           paddingTopLeft: [48, 76],
-          paddingBottomRight: [48, 84],
+          paddingBottomRight: [48, 100],
           maxZoom: 16,
           animate: false,
         });
@@ -733,7 +753,7 @@ export function SaltaTransitMap({
         if (!dim) {
           walkLine.bindPopup(
             createPopupElement({
-              badge: { text: 'A pie', bg: '#16242c', color: '#cfe4f2' },
+              badge: { text: 'A pie', bg: '#16242c', color: '#b2d3e6' },
               title: `${leg.fromLabel} → ${leg.toLabel}`,
               lines: [`${Math.round(leg.distanceMeters)} m · ${leg.durationMin} min`],
             })
@@ -1098,7 +1118,7 @@ export function SaltaTransitMap({
           icon: createPinIcon({
             label: 'B',
             badgeSize: 32,
-            bgColor: '#c42b23',
+            bgColor: CATEGORY_META.urbano.color,
             textColor: '#ffffff',
             borderColor: '#000000',
             borderWidth: 3,
@@ -1110,7 +1130,11 @@ export function SaltaTransitMap({
 
         destMarker.bindPopup(
           createPopupElement({
-            badge: { text: 'Destino', bg: '#220807', color: '#ff9b95' },
+            badge: {
+              text: 'Destino',
+              bg: CATEGORY_META.urbano.tint,
+              color: CATEGORY_META.urbano.tintInk,
+            },
             title: destination.label,
             subtitle: destination.subtitle,
             lines: [
@@ -1152,7 +1176,7 @@ export function SaltaTransitMap({
           } else {
             map.fitBounds(bounds, {
               paddingTopLeft: [48, 76],
-              paddingBottomRight: [48, 84],
+              paddingBottomRight: [48, 100],
               maxZoom: 16,
               animate: true,
             });
@@ -1230,7 +1254,7 @@ export function SaltaTransitMap({
     if (activeBounds.isValid()) {
       map.fitBounds(activeBounds, {
         paddingTopLeft: [48, 76],
-        paddingBottomRight: [48, 84],
+        paddingBottomRight: [48, 100],
         maxZoom: 16,
         animate: true,
       });
@@ -1253,6 +1277,208 @@ export function SaltaTransitMap({
     selectedBranch
   );
 
+  const showMobileSheet =
+    mapPickTarget === null && (selectedBranch !== null || selectedRoute !== null);
+
+  const renderMobileSheet = () => {
+    if (!showMobileSheet) return null;
+
+    if (selectedBranch) {
+      const meta = CATEGORY_META[selectedBranch.category];
+      const previewStops = selectedBranch.stops.slice(0, 5);
+      const remainingStops = Math.max(
+        0,
+        selectedBranch.stops.length - previewStops.length
+      );
+
+      return (
+        <SaltaBottomSheet
+          title={selectedBranch.name}
+          subtitle={`${selectedBranch.corridorName} · ${selectedBranch.stops.length} paradas`}
+          badge={
+            <span
+              className="inline-flex items-center px-2.5 py-1 rounded-full font-display font-bold text-[12px] leading-none"
+              style={{ backgroundColor: meta.tint, color: meta.tintInk }}
+            >
+              {selectedBranch.code}
+            </span>
+          }
+          resetKey={`branch-${selectedBranch.id}`}
+          onOpenFullDetails={onBackToDetailsMobile}
+          fullDetailsLabel="Ver todas las paradas"
+        >
+          {selectedBranch.recorridoLiteral && (
+            <p className="m-0 text-[13px] leading-relaxed text-[#c8d0cd]">
+              {selectedBranch.recorridoLiteral}
+            </p>
+          )}
+
+          {previewStops.length > 0 && (
+            <div className="space-y-2 pt-1">
+              <p className="m-0 text-[12px] font-semibold text-[#c8d0cd]">
+                Primeras paradas
+              </p>
+              <ol className="m-0 p-0 list-none space-y-2">
+                {previewStops.map((stop, idx) => (
+                  <li
+                    key={stop.id}
+                    className="flex items-start gap-2.5 text-[13px] leading-snug"
+                  >
+                    <span
+                      className="shrink-0 w-6 h-6 rounded-full inline-flex items-center justify-center text-[12px] font-bold font-tabular border"
+                      style={{
+                        backgroundColor: idx === 0 ? meta.color : '#0a0a0a',
+                        color: '#ffffff',
+                        borderColor: idx === 0 ? meta.color : meta.mapStroke,
+                      }}
+                    >
+                      {stop.order || idx + 1}
+                    </span>
+                    <span className="min-w-0 flex-1">
+                      <span className="block font-medium text-[#ffffff]">
+                        {stop.name}
+                      </span>
+                      {stop.street && (
+                        <span className="block text-[12px] text-[#c8d0cd]">
+                          {stop.street}
+                        </span>
+                      )}
+                    </span>
+                  </li>
+                ))}
+              </ol>
+              {remainingStops > 0 && (
+                <p className="m-0 text-[12px] font-tabular text-[#c8d0cd]">
+                  y {remainingStops} paradas más en este ramal.
+                </p>
+              )}
+            </div>
+          )}
+        </SaltaBottomSheet>
+      );
+    }
+
+    if (selectedRoute) {
+      const busLegs = selectedRoute.legs.filter((leg) => leg.type === 'bus');
+      const firstBusLeg = busLegs[0];
+      const firstMeta = firstBusLeg ? CATEGORY_META[firstBusLeg.category] : null;
+      const walkLabel = formatWalkDistance(selectedRoute.totalWalkMeters);
+      const transfersLabel =
+        selectedRoute.transfers === 0
+          ? 'Directo'
+          : selectedRoute.transfers === 1
+            ? '1 trasbordo'
+            : `${selectedRoute.transfers} trasbordos`;
+
+      return (
+        <SaltaBottomSheet
+          title={getRouteSheetTitle(selectedRoute)}
+          subtitle={`${selectedRoute.totalMinutes} min · ${walkLabel} · ${transfersLabel}`}
+          badge={
+            firstBusLeg && firstMeta ? (
+              <span
+                className="inline-flex items-center px-2.5 py-1 rounded-full font-display font-bold text-[12px] leading-none"
+                style={{
+                  backgroundColor: firstMeta.color,
+                  color: '#ffffff',
+                }}
+              >
+                {firstBusLeg.branchCode}
+              </span>
+            ) : (
+              <span className="inline-flex items-center px-2.5 py-1 rounded-full font-display font-bold text-[12px] leading-none bg-[#16242c] text-[#b2d3e6]">
+                A pie
+              </span>
+            )
+          }
+          resetKey={`route-${selectedRoute.id}`}
+          onOpenFullDetails={onBackToDetailsMobile}
+          fullDetailsLabel="Ver pasos completos"
+        >
+          <ol className="m-0 p-0 list-none space-y-2.5">
+            {selectedRoute.legs.map((leg, idx) => {
+              if (leg.type === 'walk') {
+                return (
+                  <li
+                    key={`walk-${idx}`}
+                    className="flex items-start gap-2.5 text-[13px] leading-snug"
+                  >
+                    <PersonSimpleWalk
+                      size={18}
+                      weight="regular"
+                      className="shrink-0 mt-0.5 text-[#b2d3e6]"
+                      aria-hidden="true"
+                    />
+                    <span className="min-w-0 flex-1">
+                      <span className="block font-medium text-[#ffffff]">
+                        Caminá hacia {leg.toLabel}
+                      </span>
+                      <span className="block text-[12px] font-tabular text-[#c8d0cd]">
+                        {formatWalkDistance(leg.distanceMeters)} · {leg.durationMin} min
+                      </span>
+                    </span>
+                  </li>
+                );
+              }
+
+              const legMeta = CATEGORY_META[leg.category];
+              const prevBusBefore = selectedRoute.legs
+                .slice(0, idx)
+                .some((prev) => prev.type === 'bus');
+
+              return (
+                <li key={`bus-${leg.branchId}-${idx}`} className="space-y-2">
+                  {prevBusBefore && (
+                    <div className="flex items-center gap-2 text-[12px] font-semibold text-[#c8d0cd] pt-0.5">
+                      <ArrowsLeftRight
+                        size={15}
+                        weight="bold"
+                        className="shrink-0 text-[#c8d0cd]"
+                        aria-hidden="true"
+                      />
+                      <span>Trasbordo</span>
+                    </div>
+                  )}
+                  <div className="flex items-start gap-2.5 text-[13px] leading-snug">
+                    <Bus
+                      size={18}
+                      weight="bold"
+                      style={{ color: legMeta.mapStroke }}
+                      className="shrink-0 mt-0.5"
+                      aria-hidden="true"
+                    />
+                    <span className="min-w-0 flex-1">
+                      <span className="flex items-center flex-wrap gap-1.5 font-semibold text-[#ffffff]">
+                        <span
+                          className="inline-flex items-center px-2 py-0.5 rounded-full font-display font-bold text-[12px] leading-none"
+                          style={{
+                            backgroundColor: legMeta.tint,
+                            color: legMeta.tintInk,
+                          }}
+                        >
+                          {leg.branchCode}
+                        </span>
+                        <span>Subí en {leg.boardStop.name}</span>
+                      </span>
+                      <span className="block text-[12px] text-[#c8d0cd] mt-0.5">
+                        Bajá en {leg.alightStop.name}
+                      </span>
+                      <span className="block text-[12px] font-tabular text-[#c8d0cd] mt-0.5">
+                        {leg.stopCount} paradas · ~{leg.rideMin} min viaje · espera ~{leg.waitMin} min
+                      </span>
+                    </span>
+                  </div>
+                </li>
+              );
+            })}
+          </ol>
+        </SaltaBottomSheet>
+      );
+    }
+
+    return null;
+  };
+
   return (
     <div
       className="relative flex flex-col w-full h-full min-h-[380px] min-w-0 bg-[#000000] overflow-hidden"
@@ -1267,9 +1493,9 @@ export function SaltaTransitMap({
           style={{ backgroundColor: '#000000' }}
         />
 
-        {/* Top-left stacked banners (pick mode, context pill) */}
+        {/* Top-left stacked banners (pick mode & desktop floating context pill) */}
         {(mapPickTarget !== null || mobileContextSummary !== null) && (
-          <div className="absolute top-4 left-4 right-[76px] z-[690] flex flex-col items-start gap-2 pointer-events-none">
+          <div className="absolute top-3 left-3 right-3 md:top-4 md:left-4 md:right-[76px] z-[690] flex flex-col items-start gap-2 pointer-events-none">
             {mapPickTarget !== null && (
               <div
                 role="status"
@@ -1284,7 +1510,7 @@ export function SaltaTransitMap({
                 <button
                   type="button"
                   onClick={onCancelMapPick}
-                  className="min-h-[48px] min-w-[48px] px-3.5 rounded-[10px] bg-[#000000] hover:bg-[#222222] active:bg-[#333333] text-[#ffffff] text-[13px] font-semibold shrink-0 cursor-pointer transition-colors"
+                  className="salta-press min-h-[48px] min-w-[48px] px-3.5 rounded-[10px] bg-[#000000] hover:bg-[#222222] active:bg-[#333333] text-[#ffffff] text-[13px] font-semibold shrink-0 cursor-pointer"
                 >
                   Cancelar
                 </button>
@@ -1292,64 +1518,41 @@ export function SaltaTransitMap({
             )}
 
             {mapPickTarget === null && mobileContextSummary !== null && (
-              <>
-                {onBackToDetailsMobile ? (
-                  <button
-                    type="button"
-                    onClick={onBackToDetailsMobile}
-                    aria-label={`Volver al detalle: ${mobileContextSummary}`}
-                    className="md:hidden pointer-events-auto max-w-full min-h-[48px] pl-2.5 pr-3.5 rounded-[10px] bg-[#0a0a0a] hover:bg-[#1a1a1a] active:bg-[#242424] text-[#ffffff] border border-[#262626] flex items-center gap-2 text-left cursor-pointer transition-colors"
-                  >
-                    <ArrowLeft
-                      className="w-4 h-4 shrink-0 text-[#ffffff]"
-                      aria-hidden="true"
-                    />
-                    <span className="text-[13px] font-semibold leading-tight truncate tabular-nums">
-                      {mobileContextSummary}
-                    </span>
-                  </button>
-                ) : (
-                  <div className="md:hidden pointer-events-auto max-w-full min-h-[48px] px-3 rounded-[10px] bg-[#0a0a0a] text-[#ffffff] border border-[#262626] flex items-center gap-2">
-                    <span className="text-[13px] font-semibold leading-tight truncate tabular-nums">
-                      {mobileContextSummary}
-                    </span>
-                  </div>
-                )}
-
-                <button
-                  type="button"
-                  onClick={handleFitActive}
-                  aria-label={`Encuadrar en el mapa: ${mobileContextSummary}`}
-                  title="Encuadrar recorrido completo"
-                  className="hidden md:flex pointer-events-auto max-w-full min-h-[48px] px-3.5 rounded-[10px] bg-[#0a0a0a] hover:bg-[#1a1a1a] active:bg-[#242424] text-[#ffffff] border border-[#262626] items-center gap-2 text-left cursor-pointer transition-colors"
-                >
-                  <Route
-                    className="w-4 h-4 shrink-0 text-[#b5bdba]"
-                    aria-hidden="true"
-                  />
-                  <span className="text-[13px] font-semibold leading-tight truncate tabular-nums">
-                    {mobileContextSummary}
-                  </span>
-                </button>
-              </>
+              <button
+                type="button"
+                onClick={handleFitActive}
+                aria-label={`Encuadrar en el mapa: ${mobileContextSummary}`}
+                title="Encuadrar recorrido completo"
+                className="hidden md:flex salta-glass salta-press pointer-events-auto max-w-full min-h-[48px] px-3.5 rounded-[12px] hover:bg-[#1a1a1a] active:bg-[#242424] text-[#ffffff] border border-[#5e5e5e] items-center gap-2 text-left cursor-pointer"
+              >
+                <Path
+                  size={18}
+                  weight="bold"
+                  className="shrink-0 text-[#c8d0cd]"
+                  aria-hidden="true"
+                />
+                <span className="text-[13px] font-semibold leading-tight truncate tabular-nums">
+                  {mobileContextSummary}
+                </span>
+              </button>
             )}
           </div>
         )}
 
-        {/* Accessible custom floating controls */}
+        {/* Accessible custom floating controls (shifted down on mobile to clear pick banner & bottom sheet) */}
         <div
           role="group"
           aria-label="Controles del mapa"
-          className="absolute top-4 right-4 z-[680] flex flex-col gap-2"
+          className="absolute top-20 right-3 md:top-4 md:right-4 z-[680] flex flex-col gap-2"
         >
           <button
             type="button"
             onClick={handleZoomIn}
             aria-label="Acercar mapa"
             title="Acercar mapa"
-            className="min-w-[48px] min-h-[48px] w-12 h-12 rounded-[10px] bg-[#0a0a0a] hover:bg-[#1a1a1a] active:bg-[#242424] text-[#ffffff] border border-[#262626] flex items-center justify-center cursor-pointer transition-colors"
+            className="salta-glass salta-press min-w-[48px] min-h-[48px] w-12 h-12 rounded-[12px] hover:bg-[#1a1a1a] active:bg-[#242424] text-[#ffffff] border border-[#5e5e5e] flex items-center justify-center cursor-pointer"
           >
-            <Plus className="w-5 h-5" aria-hidden="true" />
+            <Plus size={20} weight="bold" aria-hidden="true" />
           </button>
 
           <button
@@ -1357,9 +1560,9 @@ export function SaltaTransitMap({
             onClick={handleZoomOut}
             aria-label="Alejar mapa"
             title="Alejar mapa"
-            className="min-w-[48px] min-h-[48px] w-12 h-12 rounded-[10px] bg-[#0a0a0a] hover:bg-[#1a1a1a] active:bg-[#242424] text-[#ffffff] border border-[#262626] flex items-center justify-center cursor-pointer transition-colors"
+            className="salta-glass salta-press min-w-[48px] min-h-[48px] w-12 h-12 rounded-[12px] hover:bg-[#1a1a1a] active:bg-[#242424] text-[#ffffff] border border-[#5e5e5e] flex items-center justify-center cursor-pointer"
           >
-            <Minus className="w-5 h-5" aria-hidden="true" />
+            <Minus size={20} weight="bold" aria-hidden="true" />
           </button>
 
           {onLocateUser && (
@@ -1369,13 +1572,20 @@ export function SaltaTransitMap({
               disabled={isLocatingUser}
               aria-label="Ir a mi ubicación actual"
               title="Ir a mi ubicación actual"
-              className="min-w-[48px] min-h-[48px] w-12 h-12 rounded-[10px] bg-[#0a0a0a] hover:bg-[#1a1a1a] active:bg-[#242424] disabled:opacity-60 disabled:cursor-wait text-[#ffffff] border border-[#262626] flex items-center justify-center cursor-pointer transition-colors"
+              className="salta-glass salta-press min-w-[48px] min-h-[48px] w-12 h-12 rounded-[12px] hover:bg-[#1a1a1a] active:bg-[#242424] disabled:opacity-60 disabled:cursor-wait text-[#ffffff] border border-[#5e5e5e] flex items-center justify-center cursor-pointer"
             >
               {isLocatingUser ? (
-                <Loader2 className="w-5 h-5 animate-spin" aria-hidden="true" />
+                <CircleNotch
+                  size={20}
+                  weight="bold"
+                  className="animate-spin"
+                  aria-hidden="true"
+                />
               ) : (
-                <LocateFixed
-                  className={`w-5 h-5 ${userLocation ? 'text-[#7bc8ff]' : 'text-[#ffffff]'}`}
+                <Crosshair
+                  size={20}
+                  weight={userLocation ? 'bold' : 'regular'}
+                  style={{ color: userLocation ? GPS_ACTIVE_OLED : '#ffffff' }}
                   aria-hidden="true"
                 />
               )}
@@ -1387,27 +1597,40 @@ export function SaltaTransitMap({
             onClick={handleCenterSalta}
             aria-label="Centrar en Salta Capital"
             title="Centrar en Salta Capital"
-            className="min-w-[48px] min-h-[48px] w-12 h-12 rounded-[10px] bg-[#0a0a0a] hover:bg-[#1a1a1a] active:bg-[#242424] text-[#ffffff] border border-[#262626] flex items-center justify-center cursor-pointer transition-colors"
+            className="salta-glass salta-press min-w-[48px] min-h-[48px] w-12 h-12 rounded-[12px] hover:bg-[#1a1a1a] active:bg-[#242424] text-[#ffffff] border border-[#5e5e5e] flex items-center justify-center cursor-pointer"
           >
-            <Compass className="w-5 h-5" aria-hidden="true" />
+            <Compass size={20} weight="regular" aria-hidden="true" />
+          </button>
+
+          <button
+            type="button"
+            onClick={handleToggleLayer}
+            aria-label={`Cambiar estilo del mapa (actual: ${THEME_SHORT_LABEL[themeId]})`}
+            title={`Estilo actual: ${MAP_THEMES[themeId].label}. Cambiar a ${nextThemeLabel}`}
+            className="md:hidden salta-glass salta-press min-w-[48px] min-h-[48px] w-12 h-12 rounded-[12px] hover:bg-[#1a1a1a] active:bg-[#242424] text-[#ffffff] border border-[#5e5e5e] flex items-center justify-center cursor-pointer"
+          >
+            <Stack size={20} weight="regular" aria-hidden="true" />
           </button>
         </div>
 
-        {/* Obvious map style selector pill */}
+        {/* Desktop map style selector pill positioned cleanly above Leaflet attribution */}
         <button
           type="button"
           onClick={handleToggleLayer}
           aria-label={`Cambiar estilo del mapa (actual: ${THEME_SHORT_LABEL[themeId]})`}
           title={`Estilo actual: ${MAP_THEMES[themeId].label}. Cambiar a ${nextThemeLabel}`}
-          className="absolute bottom-4 right-4 z-[680] min-h-[48px] px-3.5 rounded-[12px] bg-[#0a0a0a] hover:bg-[#1a1a1a] active:bg-[#242424] text-[#ffffff] border border-[#262626] inline-flex items-center gap-2 text-[13px] font-semibold cursor-pointer transition-colors"
+          className="hidden md:inline-flex salta-glass salta-press absolute bottom-4 right-4 z-[680] min-h-[48px] px-3.5 rounded-[12px] hover:bg-[#1a1a1a] active:bg-[#242424] text-[#ffffff] border border-[#5e5e5e] items-center gap-2 text-[13px] font-semibold cursor-pointer"
         >
-          <Layers className="w-4 h-4 shrink-0" aria-hidden="true" />
+          <Stack size={18} weight="bold" className="shrink-0" aria-hidden="true" />
           <span>{THEME_SHORT_LABEL[themeId]}</span>
         </button>
+
+        {/* Mobile draggable / 1-tap expandable bottom sheet summary */}
+        {renderMobileSheet()}
       </div>
 
-      {/* Non-overlapping bottom legend & attribution strip */}
-      <div className="shrink-0 w-full bg-[#000000] border-t border-[#262626] px-3 sm:px-4 py-1.5 sm:py-2 flex flex-wrap items-center justify-between gap-x-3 sm:gap-x-4 gap-y-1 text-[12px] text-[#b5bdba] leading-tight">
+      {/* Non-overlapping bottom legend & persistent ODbL attribution strip */}
+      <div className="shrink-0 w-full bg-[#000000] border-t border-[#262626] px-3 sm:px-4 py-0 flex flex-wrap items-center justify-between gap-x-3 sm:gap-x-4 gap-y-0 text-[12px] text-[#c8d0cd] leading-tight">
         <ul
           className="flex flex-wrap items-center gap-x-3 sm:gap-x-3.5 gap-y-0.5 list-none m-0 p-0"
           aria-label="Leyenda del mapa"
@@ -1485,7 +1708,7 @@ export function SaltaTransitMap({
                 y1="5"
                 x2="16"
                 y2="5"
-                stroke="#9bc0d6"
+                stroke={WALK_STROKE_OLED}
                 strokeWidth="3"
                 strokeDasharray="4 4"
                 strokeLinecap="round"
@@ -1495,9 +1718,26 @@ export function SaltaTransitMap({
           </li>
         </ul>
 
-        <p className="m-0 text-[12px] text-[#b5bdba]">
-          Mapa nativo sin conexión · © OpenStreetMap
-        </p>
+        <div className="m-0 flex flex-wrap items-center gap-x-1 text-[12px] text-[#c8d0cd]">
+          <span>Mapa nativo sin conexión ·</span>
+          <a
+            href="https://openmaptiles.org/"
+            target="_blank"
+            rel="noopener noreferrer"
+            className="inline-flex min-h-[48px] min-w-[48px] items-center justify-center px-1 text-[#b2d3e6] underline hover:text-[#ffffff]"
+          >
+            OpenMapTiles
+          </a>
+          <span aria-hidden="true">·</span>
+          <a
+            href="https://www.openstreetmap.org/copyright"
+            target="_blank"
+            rel="noopener noreferrer"
+            className="inline-flex min-h-[48px] min-w-[48px] items-center justify-center px-1 text-[#b2d3e6] underline hover:text-[#ffffff]"
+          >
+            © OpenStreetMap
+          </a>
+        </div>
       </div>
     </div>
   );

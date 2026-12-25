@@ -1,4 +1,4 @@
-const CACHE_VERSION = 'salta-en-bus-v1';
+const CACHE_VERSION = 'salta-en-bus-v3';
 const APP_SHELL = [
   './',
   './index.html',
@@ -36,14 +36,16 @@ self.addEventListener('fetch', (event) => {
   if (request.method !== 'GET') return;
 
   const url = new URL(request.url);
-  // Only cache same-origin assets (app shell, official JSON, offline vector map tiles)
+  // Only cache same-origin assets (app shell, official JSON, offline vector map tiles, self-hosted fonts)
   if (url.origin !== self.location.origin) return;
 
   const isStaticData =
     url.pathname.includes('/map-tiles/') ||
     url.pathname.endsWith('/data/saeta-official.json') ||
     url.pathname.includes('/assets/') ||
+    url.pathname.endsWith('.woff2') ||
     url.pathname.endsWith('.svg') ||
+    url.pathname.endsWith('.png') ||
     url.pathname.endsWith('.webmanifest');
 
   if (isStaticData) {

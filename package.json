@@ -10,9 +10,12 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
+    "@fontsource-variable/bricolage-grotesque": "^6.0.0",
+    "@fontsource-variable/geist": "^6.0.0",
+    "@fontsource-variable/jetbrains-mono": "^6.0.0",
     "@mapbox/vector-tile": "^3.0.0",
+    "@phosphor-icons/react": "^2.1.10",
     "leaflet": "^1.9.4",
-    "lucide-react": "^1.4.0",
     "pbf": "^5.2.1",
     "react": "^19.0.0",
     "react-dom": "^19.0.0"

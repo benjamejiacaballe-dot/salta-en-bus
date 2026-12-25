@@ -134,6 +134,21 @@ export interface QuickTripPreset {
   destinationId: string;
 }
 
+export interface FavoriteTrip {
+  id: string;
+  label: string;
+  origin: NamedPlace;
+  destination: NamedPlace;
+  createdAt: number;
+}
+
+export interface ToastState {
+  id: number;
+  message: string;
+  undoLabel?: string;
+  onUndo?: () => void;
+}
+
 export const CATEGORY_META: Record<
   CategoryId,
   {
@@ -151,7 +166,7 @@ export const CATEGORY_META: Record<
     color: '#c42b23',
     hover: '#a8221b',
     tint: '#220807',
-    tintInk: '#ff9b95',
+    tintInk: '#ffbeb9',
     mapStroke: '#ef443b',
     shortCode: 'URB',
   },
@@ -169,7 +184,7 @@ export const CATEGORY_META: Record<
     color: '#a85008',
     hover: '#8a4005',
     tint: '#211103',
-    tintInk: '#ffba7a',
+    tintInk: '#ffcb99',
     mapStroke: '#f08c2e',
     shortCode: 'TRK',
   },

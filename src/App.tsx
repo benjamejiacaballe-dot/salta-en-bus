@@ -1,9 +1,10 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AppHeader } from './components/AppHeader';
 import { DataImporterPanel } from './components/DataImporterPanel';
 import { MobileBottomNav } from './components/MobileBottomNav';
 import { RoutePlannerPanel } from './components/RoutePlannerPanel';
 import { SaetaLinesExplorer } from './components/SaetaLinesExplorer';
+import { SaltaToast } from './components/SaltaToast';
 import { SaltaTransitMap } from './components/SaltaTransitMap';
 import { QUICK_TRIP_PRESETS, SALTA_LANDMARKS } from './data/saltaLandmarks';
 import {
@@ -14,10 +15,17 @@ import {
   saveCustomOverrides,
 } from './data/saetaNetwork';
 import { computeRoutes } from './engine/routePlanner';
+import {
+  buildFavoriteId,
+  loadFavoriteTrips,
+  saveFavoriteTrips,
+} from './services/favoritesStore';
 import { findNearestOfflinePlace, reverseGeocodeSalta } from './services/geocoder';
 import { GeoLocationError, requestCurrentPosition } from './services/geolocation';
 import type {
   BusBranch,
+  ComputedRoute,
+  FavoriteTrip,
   GeoLocateTarget,
   GeoNotice,
   MapPickTarget,
@@ -25,6 +33,7 @@ import type {
   NamedPlace,
   RoutePriority,
   SaetaNetworkDataset,
+  ToastState,
   UserLocationPoint,
   WorkspaceTab,
 } from './types/transit';
@@ -39,6 +48,54 @@ function landmarkToPlace(id: string): NamedPlace | null {
     lat: lm.lat,
     lng: lm.lng,
   };
+}
+
+function buildShareText(
+  origin: NamedPlace | null,
+  destination: NamedPlace | null,
+  route: ComputedRoute
+): string {
+  const lines: string[] = [
+    `Salta en Bus — ${origin?.label ?? 'Origen'} → ${destination?.label ?? 'Destino'}`,
+    `${route.totalMinutes} min · ${Math.round(route.totalWalkMeters)} m a pie · ${
+      route.transfers === 0
+        ? 'Directo'
+        : `${route.transfers} ${route.transfers === 1 ? 'transbordo' : 'transbordos'}`
+    }`,
+    '',
+  ];
+  for (const leg of route.legs) {
+    if (leg.type === 'walk') {
+      lines.push(`• Caminá ${Math.round(leg.distanceMeters)} m hacia ${leg.toLabel}`);
+    } else {
+      lines.push(
+        `• Tomá ${leg.branchCode} (${leg.corridorName}) en ${leg.boardStop.name} y bajá en ${leg.alightStop.name} (${leg.stopCount} paradas)`
+      );
+    }
+  }
+  lines.push('', 'Calculado en Salta en Bus: https://benjamejiacaballe-dot.github.io/salta-en-bus/');
+  return lines.join('\n');
+}
+
+function PlannerLoadingSkeleton() {
+  return (
+    <div className="space-y-5 py-2" role="status" aria-live="polite">
+      <span className="sr-only">Cargando las 68 líneas oficiales de SAETA…</span>
+      <div className="h-8 w-3/4 rounded-[10px] bg-[#121212]" />
+      <div className="rounded-[16px] border border-[#262626] bg-[#0a0a0a] p-4 space-y-3">
+        <div className="h-12 w-full rounded-[12px] bg-[#121212]" />
+        <div className="h-12 w-full rounded-[12px] bg-[#121212]" />
+      </div>
+      <div className="grid grid-cols-2 gap-2.5">
+        <div className="h-12 rounded-[12px] bg-[#121212]" />
+        <div className="h-12 rounded-[12px] bg-[#121212]" />
+      </div>
+      <div className="space-y-2.5 pt-2">
+        <div className="h-28 rounded-[16px] bg-[#0a0a0a] border border-[#262626]" />
+        <div className="h-20 rounded-[16px] bg-[#0a0a0a] border border-[#262626]" />
+      </div>
+    </div>
+  );
 }
 
 export default function App() {
@@ -62,9 +119,29 @@ export default function App() {
   const [userLocation, setUserLocation] = useState<UserLocationPoint | null>(null);
   const [geoLoadingTarget, setGeoLoadingTarget] = useState<GeoLocateTarget | null>(null);
   const [geoNotice, setGeoNotice] = useState<GeoNotice | null>(null);
+  const [favorites, setFavorites] = useState<FavoriteTrip[]>(() => loadFavoriteTrips());
+  const [toast, setToast] = useState<ToastState | null>(null);
+  const toastSeqRef = useRef(1);
   const [isSplitView, setIsSplitView] = useState<boolean>(() =>
     typeof window !== 'undefined' ? window.innerWidth >= 768 : true
   );
+
+  const showToast = useCallback(
+    (message: string, undo?: { label?: string; onUndo: () => void }) => {
+      const id = toastSeqRef.current++;
+      setToast({
+        id,
+        message,
+        undoLabel: undo?.label,
+        onUndo: undo?.onUndo,
+      });
+    },
+    []
+  );
+
+  const dismissToast = useCallback(() => {
+    setToast(null);
+  }, []);
 
   useEffect(() => {
     let active = true;
@@ -130,6 +207,16 @@ export default function App() {
     [dataset.branches]
   );
 
+  const currentFavoriteId = useMemo(() => {
+    if (!origin || !destination) return null;
+    return buildFavoriteId(origin, destination);
+  }, [origin, destination]);
+
+  const isCurrentFavorite = useMemo(
+    () => (currentFavoriteId ? favorites.some((f) => f.id === currentFavoriteId) : false),
+    [favorites, currentFavoriteId]
+  );
+
   const handleTabChange = useCallback((tab: WorkspaceTab) => {
     setActiveTab(tab);
     setMobileView(tab);
@@ -155,10 +242,110 @@ export default function App() {
   }, []);
 
   const handleSwap = useCallback(() => {
-    setOrigin(destination);
-    setDestination(origin);
+    const prevOrigin = origin;
+    const prevDestination = destination;
+    setOrigin(prevDestination);
+    setDestination(prevOrigin);
     setSelectedBranchId(null);
-  }, [origin, destination]);
+    if (prevOrigin || prevDestination) {
+      showToast('Origen y destino invertidos', {
+        onUndo: () => {
+          setOrigin(prevOrigin);
+          setDestination(prevDestination);
+        },
+      });
+    }
+  }, [origin, destination, showToast]);
+
+  const handleToggleFavorite = useCallback(() => {
+    if (!origin || !destination) return;
+    const id = buildFavoriteId(origin, destination);
+    const exists = favorites.find((f) => f.id === id);
+    if (exists) {
+      const next = favorites.filter((f) => f.id !== id);
+      setFavorites(next);
+      saveFavoriteTrips(next);
+      showToast('Viaje quitado de favoritos', {
+        onUndo: () => {
+          const restored = [exists, ...next];
+          setFavorites(restored);
+          saveFavoriteTrips(restored);
+        },
+      });
+      return;
+    }
+    const created: FavoriteTrip = {
+      id,
+      label: `${origin.label} → ${destination.label}`,
+      origin,
+      destination,
+      createdAt: Date.now(),
+    };
+    const next = [created, ...favorites.filter((f) => f.id !== id)].slice(0, 12);
+    setFavorites(next);
+    saveFavoriteTrips(next);
+    showToast('Viaje guardado en favoritos', {
+      onUndo: () => {
+        const reverted = next.filter((f) => f.id !== id);
+        setFavorites(reverted);
+        saveFavoriteTrips(reverted);
+      },
+    });
+  }, [origin, destination, favorites, showToast]);
+
+  const handleApplyFavorite = useCallback((fav: FavoriteTrip) => {
+    setOrigin(fav.origin);
+    setDestination(fav.destination);
+    setSelectedBranchId(null);
+    setGeoNotice(null);
+    setActiveTab('plan');
+    setMobileView('plan');
+  }, []);
+
+  const handleDeleteFavorite = useCallback(
+    (favId: string) => {
+      const target = favorites.find((f) => f.id === favId);
+      if (!target) return;
+      const previous = favorites;
+      const next = favorites.filter((f) => f.id !== favId);
+      setFavorites(next);
+      saveFavoriteTrips(next);
+      showToast('Favorito eliminado', {
+        onUndo: () => {
+          setFavorites(previous);
+          saveFavoriteTrips(previous);
+        },
+      });
+    },
+    [favorites, showToast]
+  );
+
+  const handleShareRoute = useCallback(
+    async (route: ComputedRoute) => {
+      const text = buildShareText(origin, destination, route);
+      try {
+        if (typeof navigator !== 'undefined' && typeof navigator.share === 'function') {
+          await navigator.share({
+            title: 'Salta en Bus — Recorrido SAETA',
+            text,
+          });
+          showToast('Recorrido compartido');
+          return;
+        }
+      } catch (err) {
+        if (err instanceof DOMException && err.name === 'AbortError') {
+          return;
+        }
+      }
+      try {
+        await navigator.clipboard.writeText(text);
+        showToast('Indicaciones copiadas para compartir');
+      } catch {
+        showToast('No pudimos copiar las indicaciones automáticamente');
+      }
+    },
+    [origin, destination, showToast]
+  );
 
   const handleApplyPreset = useCallback((presetId: string) => {
     const preset = QUICK_TRIP_PRESETS.find((p) => p.id === presetId);
@@ -328,10 +515,23 @@ export default function App() {
     setSelectedBranchId(null);
   }, [officialDataset]);
 
+  const handleResetWithUndo = useCallback(() => {
+    const previousDataset = dataset;
+    const previousBranchId = selectedBranchId;
+    handleResetToBase();
+    showToast('Red restaurada a las 68 líneas oficiales', {
+      onUndo: () => {
+        setDataset(previousDataset);
+        saveCustomOverrides(previousDataset.branches);
+        setSelectedBranchId(previousBranchId);
+      },
+    });
+  }, [dataset, selectedBranchId, handleResetToBase, showToast]);
+
   const mapVisible = isSplitView || mobileView === 'map';
 
   return (
-    <div className="h-dvh flex flex-col overflow-hidden bg-[#000000] text-[#ffffff]">
+    <div className="h-dvh min-h-[100dvh] flex flex-col overflow-hidden bg-[#000000] text-[#ffffff]">
       <AppHeader
         activeTab={activeTab}
         onTabChange={handleTabChange}
@@ -361,14 +561,7 @@ export default function App() {
         >
           <div className="px-4 py-4 md:px-5 md:py-5 xl:px-6 xl:py-6">
             {isLoadingNetwork ? (
-              <div className="py-10 text-center space-y-2" role="status" aria-live="polite">
-                <p className="font-display font-bold text-[18px] text-[#ffffff]">
-                  Cargando red oficial SAETA
-                </p>
-                <p className="text-[14px] text-[#b5bdba]">
-                  Preparando 23 corredores y sus recorridos calle por calle…
-                </p>
-              </div>
+              <PlannerLoadingSkeleton />
             ) : (
               <>
                 {activeTab === 'plan' && (
@@ -382,6 +575,8 @@ export default function App() {
                     mapPickTarget={mapPickTarget}
                     geoLoadingTarget={geoLoadingTarget}
                     geoNotice={geoNotice}
+                    favorites={favorites}
+                    isCurrentFavorite={isCurrentFavorite}
                     onOriginChange={(place) => {
                       setOrigin(place);
                       setSelectedBranchId(null);
@@ -406,6 +601,12 @@ export default function App() {
                     onDismissGeoNotice={() => setGeoNotice(null)}
                     onOpenLinesTab={() => handleTabChange('lines')}
                     onViewOnMapMobile={() => setMobileView('map')}
+                    onToggleFavorite={handleToggleFavorite}
+                    onApplyFavorite={handleApplyFavorite}
+                    onDeleteFavorite={handleDeleteFavorite}
+                    onShareRoute={(route) => {
+                      void handleShareRoute(route);
+                    }}
                   />
                 )}
 
@@ -426,6 +627,8 @@ export default function App() {
                     dataset={dataset}
                     onApplyImport={handleApplyImport}
                     onResetToBase={handleResetToBase}
+                    onNotify={(message) => showToast(message)}
+                    onResetWithUndo={handleResetWithUndo}
                   />
                 )}
               </>
@@ -438,8 +641,8 @@ export default function App() {
           data-audit-section="salta_map"
           className={`${
             mobileView === 'map'
-              ? 'flex flex-col flex-1 min-h-[320px]'
-              : 'hidden md:flex md:flex-col md:h-full'
+              ? 'flex flex-col flex-1 min-h-[320px] relative'
+              : 'hidden md:flex md:flex-col md:h-full md:relative'
           } w-full min-w-0 min-h-[320px] bg-[#000000]`}
         >
           <SaltaTransitMap
@@ -465,6 +668,8 @@ export default function App() {
         activeView={mobileView}
         onChangeView={handleMobileViewChange}
       />
+
+      <SaltaToast toast={toast} onDismiss={dismissToast} />
     </div>
   );
 }

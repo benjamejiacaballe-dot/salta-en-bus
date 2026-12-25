@@ -6,12 +6,14 @@
   --color-elevated: #0a0a0a;
   --color-subtle: #121212;
   --color-hairline: #262626;
+  --color-control-border: #5e5e5e;
+  --color-control-border-elevated: #666666;
   --color-ink: #ffffff;
-  --color-ink-secondary: #b5bdba;
+  --color-ink-secondary: #c8d0cd;
   --color-urbano: #c42b23;
   --color-urbano-hover: #a8221b;
   --color-urbano-tint: #220807;
-  --color-urbano-ink: #ff9b95;
+  --color-urbano-ink: #ffbeb9;
   --color-metro: #167863;
   --color-metro-hover: #115e4e;
   --color-metro-tint: #06211b;
@@ -19,12 +21,13 @@
   --color-troncal: #a85008;
   --color-troncal-hover: #8a4005;
   --color-troncal-tint: #211103;
-  --color-troncal-ink: #ffba7a;
-  --color-walk: #9bc0d6;
+  --color-troncal-ink: #ffcb99;
+  --color-walk: #b2d3e6;
+  --color-gps: #96d5ff;
 
-  --font-display: "Bricolage Grotesque", system-ui, -apple-system, sans-serif;
-  --font-sans: "IBM Plex Sans", system-ui, -apple-system, sans-serif;
-  --font-mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, monospace;
+  --font-display: "Bricolage Grotesque Variable", system-ui, -apple-system, sans-serif;
+  --font-sans: "Geist Variable", system-ui, -apple-system, sans-serif;
+  --font-mono: "JetBrains Mono Variable", ui-monospace, SFMono-Regular, monospace;
 }
 
 :root {
@@ -34,20 +37,26 @@
   --bg-elevated: #0a0a0a;
   --bg-subtle: #121212;
   --border-hairline: #262626;
+  --border-control: #5e5e5e;
+  --border-control-elevated: #666666;
   --ink-primary: #ffffff;
-  --ink-secondary: #b5bdba;
+  --ink-secondary: #c8d0cd;
   --accent-primary: #c42b23;
   --accent-primary-hover: #a8221b;
   --accent-primary-tint: #220807;
-  --accent-primary-ink: #ff9b95;
+  --accent-primary-ink: #ffbeb9;
   --cat-metro: #167863;
   --cat-metro-tint: #06211b;
   --cat-metro-ink: #7be6cd;
   --cat-troncal: #a85008;
   --cat-troncal-tint: #211103;
-  --cat-troncal-ink: #ffba7a;
-  --walk-stroke: #9bc0d6;
+  --cat-troncal-ink: #ffcb99;
+  --walk-stroke: #b2d3e6;
+  --gps-ink: #96d5ff;
   --focus-ring: #ffffff;
+  --ease-out-expo: cubic-bezier(0.22, 1, 0.36, 1);
+  --duration-enter: 220ms;
+  --duration-exit: 170ms;
 }
 
 @layer base {
@@ -88,14 +97,16 @@
     caret-color: #ffffff;
   }
 
+  /* Two-color high-contrast focus ring (WCAG 2.2 AA/AAA) */
   button:focus-visible,
   a:focus-visible,
   input:focus-visible,
   select:focus-visible,
   textarea:focus-visible,
   summary:focus-visible {
-    outline: 2px solid var(--focus-ring);
+    outline: 2px solid #ffffff;
     outline-offset: 2px;
+    box-shadow: 0 0 0 4px #000000;
   }
 }
 
@@ -112,21 +123,85 @@
   font-variant-numeric: tabular-nums;
 }
 
+/* Bounded OLED glassmorphism (max blur 12px) with solid accessibility fallbacks */
+.salta-glass {
+  background-color: rgba(0, 0, 0, 0.88);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  .salta-glass {
+    background-color: #000000;
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+  }
+}
+
+@media (forced-colors: active) {
+  .salta-glass {
+    background-color: Canvas;
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+    border-color: CanvasText;
+  }
+}
+
 /* Clean OLED scrollbars */
 .panel-scroll {
   scrollbar-width: thin;
-  scrollbar-color: #333333 #000000;
+  scrollbar-color: #444444 #000000;
 }
 .panel-scroll::-webkit-scrollbar {
   width: 8px;
   height: 8px;
 }
 .panel-scroll::-webkit-scrollbar-thumb {
-  background-color: #333333;
+  background-color: #444444;
   border-radius: 9999px;
 }
 .panel-scroll::-webkit-scrollbar-track {
   background: #000000;
+}
+
+/* Compositor-only motion (transform + opacity, <300ms, exit faster than enter) */
+@media (prefers-reduced-motion: no-preference) {
+  @keyframes salta-toast-in {
+    from {
+      opacity: 0;
+      transform: translate3d(0, 12px, 0) scale(0.98);
+    }
+    to {
+      opacity: 1;
+      transform: translate3d(0, 0, 0) scale(1);
+    }
+  }
+
+  .salta-toast-enter {
+    animation: salta-toast-in var(--duration-enter) var(--ease-out-expo) both;
+  }
+
+  .salta-sheet-transition {
+    transition: transform var(--duration-enter) var(--ease-out-expo),
+      opacity var(--duration-exit) ease-out;
+  }
+
+  .salta-press {
+    transition: transform var(--duration-exit) var(--ease-out-expo),
+      background-color var(--duration-exit) ease-out,
+      color var(--duration-exit) ease-out,
+      border-color var(--duration-exit) ease-out;
+  }
+
+  .salta-press:active {
+    transform: scale(0.98);
+  }
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .salta-hover-surface:hover {
+    background-color: #141414;
+  }
 }
 
 /* Pure Black Leaflet container and accessible popups */
@@ -136,11 +211,11 @@
 }
 
 .leaflet-popup-content-wrapper {
-  border-radius: 12px;
+  border-radius: 14px;
   background-color: #0a0a0a;
   color: #ffffff;
-  border: 1px solid #262626;
-  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.85);
+  border: 1px solid #5e5e5e;
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.88);
 }
 
 .leaflet-popup-tip {
@@ -158,11 +233,42 @@
   height: 48px !important;
   font-size: 22px !important;
   line-height: 48px !important;
-  color: #b5bdba !important;
+  color: #c8d0cd !important;
 }
 
 .leaflet-popup-close-button:hover {
   color: #ffffff !important;
+}
+
+/* Preserve ODbL attribution clearly in pure black OLED style (>=48px touch targets) */
+.leaflet-control-attribution {
+  background: rgba(0, 0, 0, 0.88) !important;
+  color: #c8d0cd !important;
+  font-size: 12px !important;
+  line-height: 1.3 !important;
+  min-height: 48px !important;
+  display: inline-flex !important;
+  align-items: center !important;
+  gap: 2px;
+  padding: 0 10px !important;
+  margin: 0 !important;
+  border-top-left-radius: 10px;
+}
+
+.leaflet-control-attribution a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 48px;
+  padding: 0 4px;
+  color: #b2d3e6 !important;
+  text-decoration: underline;
+}
+
+@media (max-width: 767px) {
+  /* Bottom legend strip visibly renders OpenMapTiles · © OpenStreetMap on mobile without peeking behind the Bottom Sheet */
+  .leaflet-control-attribution {
+    display: none !important;
+  }
 }
 
 .salta-pin {

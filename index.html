@@ -1,30 +1,99 @@
 <!doctype html>
-<html lang="es" style="background-color: #000000; color: #ffffff;">
+<html lang="es-AR" style="background-color: #000000; color: #ffffff;">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <meta name="referrer" content="strict-origin-when-cross-origin" />
     <meta name="theme-color" content="#000000" />
     <meta name="color-scheme" content="dark" />
-    <meta name="description" content="Calculá tu viaje en colectivo por Salta Capital y el Valle de Lerma con las 68 líneas oficiales de SAETA, mapa nativo sin conexión y ubicación GPS." />
+    <meta name="description" content="Calculá tu viaje en colectivo por Salta Capital y el Valle de Lerma con las 68 líneas oficiales de SAETA (Urbano, Metropolitano y Troncales), mapa nativo sin conexión y ubicación GPS." />
+    <link rel="canonical" href="https://benjamejiacaballe-dot.github.io/salta-en-bus/" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="black" />
     <meta name="apple-mobile-web-app-title" content="Salta en Bus" />
-    <meta property="og:title" content="Salta en Bus — Planificador SAETA" />
-    <meta property="og:description" content="68 líneas oficiales de SAETA (Urbano, Metropolitano y Troncales), mapa sin conexión y rutas desde tu ubicación actual." />
+    <meta property="og:locale" content="es_AR" />
     <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="Salta en Bus" />
+    <meta property="og:url" content="https://benjamejiacaballe-dot.github.io/salta-en-bus/" />
+    <meta property="og:title" content="Salta en Bus — Planificador SAETA" />
+    <meta property="og:description" content="68 líneas oficiales de SAETA (Urbano, Metropolitano y Troncales), mapa nativo sin conexión y rutas desde tu ubicación actual." />
+    <meta property="og:image" content="https://benjamejiacaballe-dot.github.io/salta-en-bus/og-salta-en-bus-v2.png" />
+    <meta property="og:image:type" content="image/png" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:image:alt" content="Salta en Bus — 68 líneas oficiales SAETA en modo negro puro OLED con mapa sin conexión y GPS" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content="Salta en Bus — Planificador SAETA" />
+    <meta name="twitter:description" content="Calculá tu mejor colectivo en Salta Capital y Valle de Lerma con mapa sin conexión y GPS." />
+    <meta name="twitter:image" content="https://benjamejiacaballe-dot.github.io/salta-en-bus/og-salta-en-bus-v2.png" />
     <title>Salta en Bus — Planificador SAETA</title>
     <link rel="manifest" href="./manifest.webmanifest" />
     <link rel="icon" type="image/svg+xml" href="./icon.svg" />
     <link rel="apple-touch-icon" href="./icon.svg" />
-    <link rel="preconnect" href="https://fonts.googleapis.com" />
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link
-      href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@600;700;800&family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:wght@400;500;600;700&display=swap"
-      rel="stylesheet"
-    />
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@graph": [
+          {
+            "@type": "WebApplication",
+            "name": "Salta en Bus",
+            "url": "https://benjamejiacaballe-dot.github.io/salta-en-bus/",
+            "applicationCategory": "TravelApplication",
+            "operatingSystem": "Web",
+            "inLanguage": "es-AR",
+            "description": "Planificador web gratuito de recorridos SAETA en Salta Capital y el Valle de Lerma con 68 líneas oficiales (Urbano, Metropolitano y Troncales), mapa nativo sin conexión y ubicación GPS.",
+            "areaServed": {
+              "@type": "City",
+              "name": "Salta",
+              "addressCountry": "AR"
+            },
+            "offers": {
+              "@type": "Offer",
+              "price": "0",
+              "priceCurrency": "ARS"
+            }
+          },
+          {
+            "@type": "FAQPage",
+            "mainEntity": [
+              {
+                "@type": "Question",
+                "name": "¿Qué líneas de SAETA incluye Salta en Bus?",
+                "acceptedAnswer": {
+                  "@type": "Answer",
+                  "text": "Salta en Bus reúne las 68 líneas oficiales organizadas en tres categorías: 38 ramales de Urbano (corredores 1 al 8 en Salta Capital), 24 ramales de Metropolitano (conexiones con el Valle de Lerma) y 6 servicios de Troncales y enlaces rápidos (TCO, SE, TNO, TNS, TR y ENL)."
+                }
+              },
+              {
+                "@type": "Question",
+                "name": "¿El mapa funciona sin conexión a internet?",
+                "acceptedAnswer": {
+                  "@type": "Answer",
+                  "text": "Sí. El mapa base utiliza baldosas vectoriales locales integradas directamente en la aplicación junto con el archivo oficial de paradas y recorridos, por lo que podés consultar calles, barrios y rutas calculadas incluso sin conexión a datos móviles."
+                }
+              },
+              {
+                "@type": "Question",
+                "name": "¿Cómo uso mi ubicación actual para calcular el viaje?",
+                "acceptedAnswer": {
+                  "@type": "Answer",
+                  "text": "En el panel de cálculo podés tocar Desde mi ubicación o Hasta mi ubicación, o elegir la opción dentro del buscador. El navegador solicita permiso estándar de GPS para fijar tu punto exacto y sugerir los colectivos más cercanos."
+                }
+              }
+            ]
+          }
+        ]
+      }
+    </script>
   </head>
   <body style="background-color: #000000; color: #ffffff;">
     <div id="root"></div>
+    <noscript>
+      <main style="padding: 24px; max-width: 680px; margin: 0 auto; color: #ffffff; background: #000000; font-family: system-ui, sans-serif;">
+        <h1>Salta en Bus — Planificador SAETA</h1>
+        <p>Calculá recorridos en colectivo por Salta Capital y el Valle de Lerma usando las 68 líneas oficiales de SAETA: 38 Urbano, 24 Metropolitano y 6 Troncales, con mapa nativo sin conexión y ubicación GPS. Activá JavaScript para usar el calculador y el mapa interactivo.</p>
+      </main>
+    </noscript>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

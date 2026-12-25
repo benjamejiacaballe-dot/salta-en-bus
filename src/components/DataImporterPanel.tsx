@@ -1,15 +1,15 @@
 import {
-  AlertCircle,
-  AlertTriangle,
-  CheckCircle2,
-  ChevronDown,
-  Download,
-  FileJson,
-  FileSpreadsheet,
-  RotateCcw,
-  Upload,
+  ArrowCounterClockwise,
+  CaretDown,
+  CheckCircle,
+  DownloadSimple,
+  FileCode,
+  FileCsv,
+  UploadSimple,
+  Warning,
+  WarningCircle,
   X,
-} from 'lucide-react';
+} from '@phosphor-icons/react';
 import { useId, useRef, useState, type ChangeEvent, type DragEvent } from 'react';
 import {
   parseImportedText,
@@ -24,6 +24,8 @@ export interface DataImporterPanelProps {
   dataset: SaetaNetworkDataset;
   onApplyImport: (incoming: BusBranch[]) => void;
   onResetToBase: () => void;
+  onNotify?: (message: string) => void;
+  onResetWithUndo?: () => void;
 }
 
 const FORMAT_FIELDS: { field: string; detail: string }[] = [
@@ -72,6 +74,8 @@ export function DataImporterPanel({
   dataset,
   onApplyImport,
   onResetToBase,
+  onNotify,
+  onResetWithUndo,
 }: DataImporterPanelProps) {
   const inputId = useId();
   const applyHintId = useId();
@@ -153,27 +157,31 @@ export function DataImporterPanel({
     const branchCount = importedSnapshot.length;
     const stopCount = importedSnapshot.reduce((sum, branch) => sum + branch.stops.length, 0);
     const originName = selectedFileName ? ` desde ${selectedFileName}` : '';
+    const appliedMessage = `Se integraron ${branchCount} ${branchCount === 1 ? 'ramal' : 'ramales'} con ${stopCount} paradas${originName}.`;
 
     onApplyImport(importedSnapshot);
+    onNotify?.(appliedMessage);
     setParseResult(null);
     setSelectedFileName(null);
     setReadError(null);
-    setFeedback(
-      `Se integraron ${branchCount} ${branchCount === 1 ? 'ramal' : 'ramales'} con ${stopCount} paradas${originName}.`
-    );
+    setFeedback(appliedMessage);
 
     void enrichBranchesWithOnlinePaths(importedSnapshot).then(({ updated, enrichedCount }) => {
       if (enrichedCount > 0 && updated.length > 0) {
+        const enrichedMessage = `Se integraron ${branchCount} ${branchCount === 1 ? 'ramal' : 'ramales'} (${enrichedCount} ajustados a calles reales)${originName}.`;
         onApplyImport(updated);
-        setFeedback(
-          `Se integraron ${branchCount} ${branchCount === 1 ? 'ramal' : 'ramales'} (${enrichedCount} ajustados a calles reales)${originName}.`
-        );
+        onNotify?.(enrichedMessage);
+        setFeedback(enrichedMessage);
       }
     });
   }
 
   function handleConfirmReset(): void {
-    onResetToBase();
+    if (onResetWithUndo) {
+      onResetWithUndo();
+    } else {
+      onResetToBase();
+    }
     setConfirmingReset(false);
     setParseResult(null);
     setSelectedFileName(null);
@@ -194,7 +202,7 @@ export function DataImporterPanel({
         >
           Cargar rutas y paradas
         </h2>
-        <p className="text-[15px] leading-relaxed text-[#b5bdba]">
+        <p className="text-[15px] leading-relaxed text-[#c8d0cd]">
           Subí tus recorridos reales de SAETA en <span className="font-tabular text-[#ffffff]">.json</span>,{' '}
           <span className="font-tabular text-[#ffffff]">.geojson</span> o{' '}
           <span className="font-tabular text-[#ffffff]">.csv</span> para las 3 categorías activas:{' '}
@@ -213,22 +221,22 @@ export function DataImporterPanel({
             <p className="font-tabular text-[24px] font-bold leading-none text-[#ffffff]">
               {totalCount}
             </p>
-            <p className="text-[13px] text-[#b5bdba] mt-1.5">Ramales activos</p>
+            <p className="text-[13px] text-[#c8d0cd] mt-1.5">Ramales activos</p>
           </div>
           <div className="px-3">
             <p className="font-tabular text-[24px] font-bold leading-none text-[#7be6cd]">
               {customCount}
             </p>
-            <p className="text-[13px] text-[#b5bdba] mt-1.5">Datos propios</p>
+            <p className="text-[13px] text-[#c8d0cd] mt-1.5">Datos propios</p>
           </div>
           <div className="pl-3">
             <p className="font-tabular text-[24px] font-bold leading-none text-[#ffffff]">
               {baseCount}
             </p>
-            <p className="text-[13px] text-[#b5bdba] mt-1.5">Red oficial</p>
+            <p className="text-[13px] text-[#c8d0cd] mt-1.5">Red oficial</p>
           </div>
         </div>
-        <p className="text-[12px] text-[#b5bdba] font-tabular">
+        <p className="text-[12px] text-[#c8d0cd] font-tabular">
           Versión {dataset.version} · Actualizado {dataset.updatedAt}
         </p>
       </div>
@@ -241,7 +249,7 @@ export function DataImporterPanel({
           className={`rounded-[16px] border border-dashed p-6 text-center space-y-4 transition-colors ${
             isDragging
               ? 'border-[#ef443b] bg-[#220807]'
-              : 'border-[#333333] bg-[#0a0a0a]'
+              : 'border-[#5e5e5e] bg-[#0a0a0a]'
           }`}
         >
           <div className="space-y-1.5">
@@ -250,7 +258,7 @@ export function DataImporterPanel({
                 ? 'Soltá el archivo acá para analizarlo'
                 : 'Arrastrá tu archivo o elegilo desde el equipo'}
             </p>
-            <p className="text-[13px] text-[#b5bdba]">
+            <p className="text-[13px] text-[#c8d0cd]">
               Formatos admitidos: JSON, GeoJSON o CSV con al menos 2 paradas por ramal.
             </p>
           </div>
@@ -266,15 +274,15 @@ export function DataImporterPanel({
             />
             <label
               htmlFor={inputId}
-              className="min-h-[52px] min-w-[48px] px-5 rounded-[12px] bg-[#ffffff] hover:bg-[#e6e6e6] text-[#000000] text-[15px] font-semibold inline-flex items-center justify-center gap-2 transition-colors cursor-pointer peer-focus-visible:outline-2 peer-focus-visible:outline-[#ffffff] peer-focus-visible:outline-offset-2"
+              className="salta-press min-h-[52px] min-w-[48px] px-5 rounded-[12px] bg-[#ffffff] hover:bg-[#e6e6e6] text-[#000000] text-[15px] font-semibold inline-flex items-center justify-center gap-2 cursor-pointer peer-focus-visible:outline-2 peer-focus-visible:outline-[#ffffff] peer-focus-visible:outline-offset-2 peer-focus-visible:shadow-[0_0_0_4px_#000000]"
             >
-              <Upload className="w-4 h-4 shrink-0" aria-hidden="true" />
+              <UploadSimple size={18} weight="bold" className="w-[18px] h-[18px] shrink-0" aria-hidden="true" />
               <span>{selectedFileName ? 'Elegir otro archivo' : 'Seleccionar archivo'}</span>
             </label>
           </div>
 
           {selectedFileName && (
-            <p className="text-[12px] font-tabular text-[#b5bdba] break-all">
+            <p className="text-[12px] font-tabular text-[#c8d0cd] break-all">
               Archivo seleccionado: <span className="font-medium text-[#ffffff]">{selectedFileName}</span>
             </p>
           )}
@@ -283,9 +291,9 @@ export function DataImporterPanel({
         {feedback && (
           <div
             role="status"
-            className="rounded-[10px] bg-[#06211b] text-[#7be6cd] p-3.5 flex items-start gap-2.5 text-[13px] leading-snug"
+            className="rounded-[12px] bg-[#06211b] text-[#7be6cd] p-3.5 flex items-start gap-2.5 text-[13px] leading-snug"
           >
-            <CheckCircle2 className="w-4 h-4 mt-0.5 shrink-0" aria-hidden="true" />
+            <CheckCircle size={18} weight="bold" className="w-[18px] h-[18px] mt-0.5 shrink-0" aria-hidden="true" />
             <span className="font-medium">{feedback}</span>
           </div>
         )}
@@ -293,9 +301,9 @@ export function DataImporterPanel({
         {errorText && (
           <div
             role="alert"
-            className="rounded-[10px] bg-[#220807] text-[#ff9b95] p-3.5 flex items-start gap-2.5 text-[13px] leading-snug"
+            className="rounded-[12px] bg-[#220807] text-[#ffbeb9] p-3.5 flex items-start gap-2.5 text-[13px] leading-snug"
           >
-            <AlertCircle className="w-4 h-4 mt-0.5 shrink-0" aria-hidden="true" />
+            <WarningCircle size={18} weight="bold" className="w-[18px] h-[18px] mt-0.5 shrink-0" aria-hidden="true" />
             <div className="space-y-1 min-w-0">
               <p className="font-semibold break-words">{errorText}</p>
               <p className="text-[12px]">
@@ -308,10 +316,10 @@ export function DataImporterPanel({
         {visibleWarnings.length > 0 && (
           <div
             role="status"
-            className="rounded-[10px] bg-[#211103] text-[#ffba7a] p-3.5 space-y-2 text-[12px] leading-snug"
+            className="rounded-[12px] bg-[#211103] text-[#ffcb99] p-3.5 space-y-2 text-[12px] leading-snug"
           >
             <div className="flex items-center gap-2 font-semibold text-[13px]">
-              <AlertTriangle className="w-4 h-4 shrink-0" aria-hidden="true" />
+              <Warning size={18} weight="bold" className="w-[18px] h-[18px] shrink-0" aria-hidden="true" />
               <span>
                 Avisos detectados ({parseResult?.warnings.length})
               </span>
@@ -332,24 +340,24 @@ export function DataImporterPanel({
         )}
 
         {validBranches.length > 0 && (
-          <div className="rounded-[12px] bg-[#0a0a0a] border border-[#262626] p-4 space-y-3">
+          <div className="rounded-[16px] bg-[#0a0a0a] border border-[#262626] p-4 space-y-3">
             <div className="flex items-center justify-between gap-2">
               <div className="min-w-0">
                 <h3 className="font-display font-bold text-[15px] text-[#ffffff]">
                   Vista previa lista ({validBranches.length}{' '}
                   {validBranches.length === 1 ? 'ramal' : 'ramales'})
                 </h3>
-                <p className="text-[12px] text-[#b5bdba]">
+                <p className="text-[12px] text-[#c8d0cd]">
                   Se integrarán como datos propios al confirmar.
                 </p>
               </div>
               <button
                 type="button"
                 onClick={handleClearPreview}
-                className="min-h-[48px] min-w-[48px] px-3 rounded-[10px] inline-flex items-center justify-center gap-1.5 text-[12px] font-semibold text-[#b5bdba] hover:bg-[#1a1a1a] hover:text-[#ffffff] transition-colors cursor-pointer shrink-0"
+                className="salta-press min-h-[48px] min-w-[48px] px-3 rounded-[12px] inline-flex items-center justify-center gap-1.5 text-[12px] font-semibold text-[#c8d0cd] hover:bg-[#1a1a1a] hover:text-[#ffffff] cursor-pointer shrink-0"
                 aria-label="Descartar vista previa"
               >
-                <X className="w-4 h-4 shrink-0" aria-hidden="true" />
+                <X size={16} weight="regular" className="w-4 h-4 shrink-0" aria-hidden="true" />
                 <span>Descartar</span>
               </button>
             </div>
@@ -371,11 +379,11 @@ export function DataImporterPanel({
                           {branch.name}
                         </span>
                       </div>
-                      <p className="text-[12px] text-[#b5bdba]">
+                      <p className="text-[12px] text-[#c8d0cd]">
                         {meta.label} · {branch.corridorName}
                       </p>
                     </div>
-                    <div className="text-right font-tabular text-[12px] text-[#b5bdba] shrink-0 space-y-0.5">
+                    <div className="text-right font-tabular text-[12px] text-[#c8d0cd] shrink-0 space-y-0.5">
                       <p className="font-medium text-[#ffffff]">
                         {branch.stops.length} paradas
                       </p>
@@ -394,17 +402,22 @@ export function DataImporterPanel({
             onClick={handleApply}
             disabled={!canApply}
             aria-describedby={!canApply ? applyHintId : undefined}
-            className={`min-h-[52px] min-w-[48px] w-full px-4 rounded-[12px] text-[15px] font-semibold inline-flex items-center justify-center gap-2 transition-colors ${
+            className={`salta-press min-h-[52px] min-w-[48px] w-full px-4 rounded-[12px] text-[15px] font-semibold inline-flex items-center justify-center gap-2 ${
               canApply
                 ? 'bg-[#c42b23] hover:bg-[#a8221b] text-[#ffffff] cursor-pointer'
-                : 'border border-dashed border-[#333333] bg-[#0a0a0a] text-[#b5bdba] cursor-not-allowed'
+                : 'border border-dashed border-[#5e5e5e] bg-[#0a0a0a] text-[#c8d0cd] cursor-not-allowed'
             }`}
           >
-            <CheckCircle2 className="w-4 h-4 shrink-0" aria-hidden="true" />
+            <CheckCircle
+              size={18}
+              weight={canApply ? 'bold' : 'regular'}
+              className="w-[18px] h-[18px] shrink-0"
+              aria-hidden="true"
+            />
             <span>Aplicar e integrar ramales</span>
           </button>
           {!canApply && (
-            <p id={applyHintId} className="text-[12px] text-[#b5bdba] text-center">
+            <p id={applyHintId} className="text-[12px] text-[#c8d0cd] text-center">
               Seleccioná un archivo para habilitar
             </p>
           )}
@@ -425,11 +438,11 @@ export function DataImporterPanel({
                 'application/json;charset=utf-8'
               )
             }
-            className="min-h-[48px] min-w-[48px] w-full px-3 rounded-[12px] border border-[#262626] bg-[#0a0a0a] hover:bg-[#161616] text-[#ffffff] text-[13px] font-semibold inline-flex items-center justify-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap"
+            className="salta-press min-h-[48px] min-w-[48px] w-full px-3 rounded-[12px] border border-[#5e5e5e] bg-[#0a0a0a] hover:bg-[#161616] text-[#ffffff] text-[13px] font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap"
           >
-            <FileJson className="w-4 h-4 shrink-0 text-[#b5bdba]" aria-hidden="true" />
+            <FileCode size={16} weight="regular" className="w-4 h-4 shrink-0 text-[#c8d0cd]" aria-hidden="true" />
             <span>Plantilla JSON</span>
-            <Download className="w-3.5 h-3.5 shrink-0 text-[#b5bdba]" aria-hidden="true" />
+            <DownloadSimple size={14} weight="regular" className="w-3.5 h-3.5 shrink-0 text-[#c8d0cd]" aria-hidden="true" />
           </button>
 
           <button
@@ -441,11 +454,11 @@ export function DataImporterPanel({
                 'text/csv;charset=utf-8'
               )
             }
-            className="min-h-[48px] min-w-[48px] w-full px-3 rounded-[12px] border border-[#262626] bg-[#0a0a0a] hover:bg-[#161616] text-[#ffffff] text-[13px] font-semibold inline-flex items-center justify-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap"
+            className="salta-press min-h-[48px] min-w-[48px] w-full px-3 rounded-[12px] border border-[#5e5e5e] bg-[#0a0a0a] hover:bg-[#161616] text-[#ffffff] text-[13px] font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap"
           >
-            <FileSpreadsheet className="w-4 h-4 shrink-0 text-[#b5bdba]" aria-hidden="true" />
+            <FileCsv size={16} weight="regular" className="w-4 h-4 shrink-0 text-[#c8d0cd]" aria-hidden="true" />
             <span>Plantilla CSV</span>
-            <Download className="w-3.5 h-3.5 shrink-0 text-[#b5bdba]" aria-hidden="true" />
+            <DownloadSimple size={14} weight="regular" className="w-3.5 h-3.5 shrink-0 text-[#c8d0cd]" aria-hidden="true" />
           </button>
         </div>
       </div>
@@ -455,7 +468,7 @@ export function DataImporterPanel({
           <h3 className="font-display font-bold text-[15px] text-[#ffffff]">
             Red oficial SAETA
           </h3>
-          <p className="text-[13px] text-[#b5bdba]">
+          <p className="text-[13px] text-[#c8d0cd]">
             {customCount > 0
               ? `Tenés ${customCount} ${customCount === 1 ? 'ramal propio guardado' : 'ramales propios guardados'} en este navegador.`
               : 'Actualmente estás usando la red oficial SAETA completa sin modificaciones.'}
@@ -469,9 +482,9 @@ export function DataImporterPanel({
               setFeedback(null);
               setConfirmingReset(true);
             }}
-            className="min-h-[52px] min-w-[48px] w-full px-4 rounded-[12px] border border-[#262626] bg-[#0a0a0a] hover:bg-[#161616] text-[#ffffff] text-[15px] font-medium inline-flex items-center justify-center gap-2 transition-colors cursor-pointer"
+            className="salta-press min-h-[52px] min-w-[48px] w-full px-4 rounded-[12px] border border-[#5e5e5e] bg-[#0a0a0a] hover:bg-[#161616] text-[#ffffff] text-[15px] font-medium inline-flex items-center justify-center gap-2 cursor-pointer"
           >
-            <RotateCcw className="w-4 h-4 shrink-0 text-[#b5bdba]" aria-hidden="true" />
+            <ArrowCounterClockwise size={18} weight="regular" className="w-[18px] h-[18px] shrink-0 text-[#c8d0cd]" aria-hidden="true" />
             <span>Restaurar red oficial SAETA</span>
           </button>
         ) : (
@@ -480,21 +493,21 @@ export function DataImporterPanel({
             aria-labelledby="reset-confirm-title"
             className="rounded-[12px] bg-[#220807] p-4 space-y-3"
           >
-            <p id="reset-confirm-title" className="text-[13px] font-medium text-[#ff9b95] leading-snug">
+            <p id="reset-confirm-title" className="text-[13px] font-medium text-[#ffbeb9] leading-snug">
               ¿Descartar los datos cargados localmente y volver a la red oficial SAETA?
             </p>
             <div className="flex flex-wrap gap-2">
               <button
                 type="button"
                 onClick={handleConfirmReset}
-                className="min-h-[48px] min-w-[160px] flex-1 px-4 rounded-[12px] bg-[#c42b23] hover:bg-[#a8221b] text-[#ffffff] text-[13px] font-semibold transition-colors cursor-pointer"
+                className="salta-press min-h-[48px] min-w-[160px] flex-1 px-4 rounded-[12px] bg-[#c42b23] hover:bg-[#a8221b] text-[#ffffff] text-[13px] font-semibold cursor-pointer"
               >
                 Confirmar restauración
               </button>
               <button
                 type="button"
                 onClick={() => setConfirmingReset(false)}
-                className="min-h-[48px] min-w-[112px] px-4 rounded-[12px] border border-[#262626] bg-[#0a0a0a] hover:bg-[#161616] text-[#ffffff] text-[13px] font-semibold transition-colors cursor-pointer"
+                className="salta-press min-h-[48px] min-w-[112px] px-4 rounded-[12px] border border-[#666666] bg-[#0a0a0a] hover:bg-[#161616] text-[#ffffff] text-[13px] font-semibold cursor-pointer"
               >
                 Cancelar
               </button>
@@ -504,10 +517,12 @@ export function DataImporterPanel({
       </div>
 
       <details className="group pt-4 border-t border-[#262626]">
-        <summary className="min-h-[48px] flex items-center justify-between gap-3 cursor-pointer font-display font-bold text-[15px] text-[#ffffff] list-none [&::-webkit-details-marker]:hidden rounded-[10px] hover:bg-[#141414] px-2 -mx-2 transition-colors focus-visible:outline-2 focus-visible:outline-[#ffffff] focus-visible:outline-offset-2">
+        <summary className="salta-press min-h-[48px] flex items-center justify-between gap-3 cursor-pointer font-display font-bold text-[15px] text-[#ffffff] list-none [&::-webkit-details-marker]:hidden rounded-[12px] hover:bg-[#121212] px-2 -mx-2">
           <span>Ver referencia de columnas (JSON / CSV)</span>
-          <ChevronDown
-            className="w-5 h-5 shrink-0 text-[#b5bdba] transition-transform group-open:rotate-180"
+          <CaretDown
+            size={20}
+            weight="regular"
+            className="w-5 h-5 shrink-0 text-[#c8d0cd] transition-transform group-open:rotate-180"
             aria-hidden="true"
           />
         </summary>
@@ -529,7 +544,7 @@ export function DataImporterPanel({
                   <td className="py-2 pr-3 font-tabular text-[12px] font-medium text-[#ffffff] whitespace-nowrap align-top">
                     {field}
                   </td>
-                  <td className="py-2 text-[12px] text-[#b5bdba] align-top leading-snug">
+                  <td className="py-2 text-[12px] text-[#c8d0cd] align-top leading-snug">
                     {detail}
                   </td>
                 </tr>

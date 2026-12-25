@@ -3,11 +3,11 @@ import {
   ArrowLeft,
   Bus,
   Compass,
-  Map as MapIcon,
-  Route,
-  Search,
+  MagnifyingGlass,
+  MapTrifold,
+  Path,
   X,
-} from 'lucide-react';
+} from '@phosphor-icons/react';
 import { groupBranchesByCategory } from '../data/saetaNetwork';
 import {
   CATEGORY_META,
@@ -42,28 +42,31 @@ interface CategoryVisualStyle {
 
 const CATEGORY_STYLES: Record<CategoryId, CategoryVisualStyle> = {
   urbano: {
-    tabActive: 'bg-[#c42b23] text-[#ffffff]',
-    tabInactive: 'bg-[#220807] text-[#ff9b95] hover:bg-[#330d0b]',
+    tabActive: 'border-[#c42b23] bg-[#c42b23] text-[#ffffff]',
+    tabInactive:
+      'border-[#5e5e5e] bg-[#220807] text-[#ffbeb9] hover:border-[#ffbeb9] hover:bg-[#330d0b]',
     badgeBg: 'bg-[#c42b23]',
     tintBg: 'bg-[#220807]',
-    tintInk: 'text-[#ff9b95]',
-    cta: 'bg-[#c42b23] hover:bg-[#a0221b]',
+    tintInk: 'text-[#ffbeb9]',
+    cta: 'bg-[#c42b23] hover:bg-[#a8221b]',
   },
   metropolitano: {
-    tabActive: 'bg-[#167863] text-[#ffffff]',
-    tabInactive: 'bg-[#06211b] text-[#7be6cd] hover:bg-[#0c332b]',
+    tabActive: 'border-[#167863] bg-[#167863] text-[#ffffff]',
+    tabInactive:
+      'border-[#5e5e5e] bg-[#06211b] text-[#7be6cd] hover:border-[#7be6cd] hover:bg-[#0c332b]',
     badgeBg: 'bg-[#167863]',
     tintBg: 'bg-[#06211b]',
     tintInk: 'text-[#7be6cd]',
-    cta: 'bg-[#167863] hover:bg-[#115e4d]',
+    cta: 'bg-[#167863] hover:bg-[#115e4e]',
   },
   troncal: {
-    tabActive: 'bg-[#a85008] text-[#ffffff]',
-    tabInactive: 'bg-[#211103] text-[#ffba7a] hover:bg-[#331b06]',
+    tabActive: 'border-[#a85008] bg-[#a85008] text-[#ffffff]',
+    tabInactive:
+      'border-[#5e5e5e] bg-[#211103] text-[#ffcb99] hover:border-[#ffcb99] hover:bg-[#331b06]',
     badgeBg: 'bg-[#a85008]',
     tintBg: 'bg-[#211103]',
-    tintInk: 'text-[#ffba7a]',
-    cta: 'bg-[#a85008] hover:bg-[#853e06]',
+    tintInk: 'text-[#ffcb99]',
+    cta: 'bg-[#a85008] hover:bg-[#8a4005]',
   },
 };
 
@@ -190,23 +193,27 @@ function getStatusBadge(status: BusBranch['dataStatus']): {
   if (status === 'oficial') {
     return { label: 'Oficial', className: 'bg-[#06211b] text-[#7be6cd]' };
   }
-  return { label: 'Base', className: 'bg-[#121212] text-[#b5bdba]' };
+  return { label: 'Base', className: 'bg-[#121212] text-[#c8d0cd]' };
 }
 
 function CategoryIcon({
   category,
   className,
+  weight = 'bold',
 }: {
   category: CategoryId;
   className?: string;
+  weight?: 'regular' | 'bold';
 }) {
   if (category === 'urbano') {
-    return <Bus className={className} aria-hidden="true" />;
+    return <Bus className={className} weight={weight} aria-hidden="true" />;
   }
   if (category === 'metropolitano') {
-    return <Compass className={className} aria-hidden="true" />;
+    return (
+      <Compass className={className} weight={weight} aria-hidden="true" />
+    );
   }
-  return <Route className={className} aria-hidden="true" />;
+  return <Path className={className} weight={weight} aria-hidden="true" />;
 }
 
 function formatBranchCount(count: number): string {
@@ -326,9 +333,13 @@ export function SaetaLinesExplorer({
           <button
             type="button"
             onClick={handleBackToCatalog}
-            className="-ml-3 inline-flex min-h-[48px] items-center gap-1.5 rounded-[10px] px-3 text-[14px] font-semibold text-[#ffffff] transition-colors hover:bg-[#141414]"
+            className="salta-press -ml-3 inline-flex min-h-[48px] items-center gap-2 rounded-[12px] px-3 text-[14px] font-semibold text-[#ffffff] hover:bg-[#121212]"
           >
-            <ArrowLeft className="h-[18px] w-[18px] shrink-0" aria-hidden="true" />
+            <ArrowLeft
+              className="h-[18px] w-[18px] shrink-0"
+              weight="regular"
+              aria-hidden="true"
+            />
             Todas las líneas
           </button>
         </div>
@@ -342,6 +353,7 @@ export function SaetaLinesExplorer({
               <CategoryIcon
                 category={selectedBranch.category}
                 className="h-4 w-4 shrink-0"
+                weight="bold"
               />
               {selectedBranch.code}
             </span>
@@ -359,9 +371,9 @@ export function SaetaLinesExplorer({
             {selectedBranch.name}
           </h2>
 
-          <p className="mt-1.5 text-[14px] leading-snug text-[#b5bdba] tabular-nums">
-            {selectedBranch.corridorName} · Cada ~{selectedBranch.headwayMin} min ·{' '}
-            {sortedStops.length} paradas ·{' '}
+          <p className="mt-1.5 text-[14px] leading-snug text-[#c8d0cd] tabular-nums">
+            {selectedBranch.corridorName} · Cada ~{selectedBranch.headwayMin}{' '}
+            min · {sortedStops.length} paradas ·{' '}
             {selectedBranch.bidirectional ? 'Ida y vuelta' : 'Circuito oficial'}
           </p>
 
@@ -369,10 +381,14 @@ export function SaetaLinesExplorer({
             <button
               type="button"
               onClick={onViewBranchOnMapMobile}
-              className={`mt-3.5 flex min-h-[52px] w-full items-center justify-center gap-2 rounded-[12px] px-4 font-display text-[15px] font-semibold text-[#ffffff] transition-colors md:hidden ${style.cta}`}
+              className={`salta-press mt-3.5 flex min-h-[52px] w-full items-center justify-center gap-2 rounded-[12px] px-4 font-display text-[15px] font-semibold text-[#ffffff] md:hidden ${style.cta}`}
             >
-              <MapIcon className="h-[18px] w-[18px] shrink-0" aria-hidden="true" />
-              Ver recorrido en el mapa
+              <MapTrifold
+                className="h-[19px] w-[19px] shrink-0"
+                weight="bold"
+                aria-hidden="true"
+              />
+              Ver en el mapa
             </button>
           )}
         </div>
@@ -381,7 +397,7 @@ export function SaetaLinesExplorer({
         <div
           role="tablist"
           aria-label="Información del ramal"
-          className="grid grid-cols-2 gap-1 rounded-[12px] border border-[#262626] bg-[#0a0a0a] p-1"
+          className="grid grid-cols-2 gap-2 rounded-[12px] border border-[#262626] bg-[#0a0a0a] p-1"
         >
           <button
             type="button"
@@ -390,10 +406,10 @@ export function SaetaLinesExplorer({
             aria-selected={detailTab === 'stops'}
             aria-controls="saeta-detail-panel-stops"
             onClick={() => setDetailTab('stops')}
-            className={`min-h-[48px] rounded-[10px] px-2 text-[13px] leading-tight transition-colors tabular-nums sm:text-[14px] ${
+            className={`salta-press min-h-[48px] rounded-[10px] px-2 text-[13px] leading-tight tabular-nums sm:text-[14px] ${
               detailTab === 'stops'
                 ? 'bg-[#ffffff] font-semibold text-[#000000]'
-                : 'font-medium text-[#b5bdba] hover:bg-[#161616] hover:text-[#ffffff]'
+                : 'font-medium text-[#c8d0cd] hover:bg-[#121212] hover:text-[#ffffff]'
             }`}
           >
             Paradas ({sortedStops.length})
@@ -405,10 +421,10 @@ export function SaetaLinesExplorer({
             aria-selected={detailTab === 'route'}
             aria-controls="saeta-detail-panel-route"
             onClick={() => setDetailTab('route')}
-            className={`min-h-[48px] rounded-[10px] px-2 text-[13px] leading-tight transition-colors sm:text-[14px] ${
+            className={`salta-press min-h-[48px] rounded-[10px] px-2 text-[13px] leading-tight sm:text-[14px] ${
               detailTab === 'route'
                 ? 'bg-[#ffffff] font-semibold text-[#000000]'
-                : 'font-medium text-[#b5bdba] hover:bg-[#161616] hover:text-[#ffffff]'
+                : 'font-medium text-[#c8d0cd] hover:bg-[#121212] hover:text-[#ffffff]'
             }`}
           >
             Recorrido y barrios
@@ -428,9 +444,10 @@ export function SaetaLinesExplorer({
                 <label htmlFor="saeta-stop-filter" className="sr-only">
                   Filtrar parada o calle
                 </label>
-                <div className="flex min-h-[48px] w-full items-center rounded-[12px] border border-[#262626] bg-[#0a0a0a] transition-colors focus-within:border-[#ffffff] focus-within:ring-1 focus-within:ring-[#ffffff]">
-                  <Search
-                    className="ml-3 h-[18px] w-[18px] shrink-0 text-[#b5bdba]"
+                <div className="flex min-h-[48px] w-full items-center rounded-[12px] border border-[#5e5e5e] bg-[#0a0a0a] transition-colors hover:border-[#666666] focus-within:border-[#ffffff] focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-[#ffffff] focus-within:shadow-[0_0_0_4px_#000000]">
+                  <MagnifyingGlass
+                    className="ml-3 h-[18px] w-[18px] shrink-0 text-[#c8d0cd]"
+                    weight="regular"
                     aria-hidden="true"
                   />
                   <input
@@ -440,7 +457,7 @@ export function SaetaLinesExplorer({
                     onChange={(event) => setStopQuery(event.target.value)}
                     placeholder="Filtrar parada o calle…"
                     autoComplete="off"
-                    className="min-h-[48px] min-w-0 flex-1 bg-transparent px-2 text-[15px] text-[#ffffff] placeholder:text-[#9ca6a2] outline-none focus-visible:outline-none"
+                    className="min-h-[48px] min-w-0 flex-1 bg-transparent px-2 text-[15px] text-[#ffffff] placeholder:text-[#c8d0cd] outline-none focus-visible:outline-none focus-visible:shadow-none"
                   />
                   {hasStopQuery && (
                     <button
@@ -448,16 +465,20 @@ export function SaetaLinesExplorer({
                       onClick={() => setStopQuery('')}
                       aria-label="Limpiar filtro de paradas"
                       title="Limpiar filtro de paradas"
-                      className="flex min-h-[48px] min-w-[48px] shrink-0 items-center justify-center rounded-r-[11px] text-[#b5bdba] transition-colors hover:bg-[#1a1a1a] hover:text-[#ffffff]"
+                      className="salta-press flex min-h-[48px] min-w-[48px] shrink-0 items-center justify-center rounded-r-[11px] text-[#c8d0cd] hover:bg-[#121212] hover:text-[#ffffff]"
                     >
-                      <X className="h-[18px] w-[18px]" aria-hidden="true" />
+                      <X
+                        className="h-[18px] w-[18px]"
+                        weight="regular"
+                        aria-hidden="true"
+                      />
                     </button>
                   )}
                 </div>
                 {hasStopQuery && (
                   <p
                     aria-live="polite"
-                    className="text-[12px] text-[#b5bdba] tabular-nums"
+                    className="text-[12px] text-[#c8d0cd] tabular-nums"
                   >
                     {filteredStops.length === 0
                       ? `Sin paradas para «${stopQuery.trim()}».`
@@ -471,18 +492,18 @@ export function SaetaLinesExplorer({
               </div>
             )}
 
-            <p className="text-[13px] leading-snug text-[#b5bdba]">
+            <p className="text-[13px] leading-snug text-[#c8d0cd]">
               Tocá &ldquo;Salir&rdquo; o &ldquo;Llegar&rdquo; para calcular tu
               viaje desde esa parada.
             </p>
 
             {displayedStops.length === 0 ? (
-              <div className="rounded-[12px] border border-[#262626] bg-[#0a0a0a] px-4 py-4 text-[14px] text-[#ffffff]">
-                <p>No encontramos paradas que coincidan con tu búsqueda.</p>
+              <div className="rounded-[16px] border border-[#262626] bg-[#0a0a0a] px-4 py-4 text-[14px] text-[#ffffff]">
+                <p>No encontramos paradas para &laquo;{stopQuery.trim()}&raquo;.</p>
                 <button
                   type="button"
                   onClick={() => setStopQuery('')}
-                  className="mt-2 inline-flex min-h-[48px] items-center justify-center rounded-[10px] bg-[#ffffff] px-4 font-display text-[14px] font-semibold text-[#000000] transition-colors hover:bg-[#e6e6e6]"
+                  className="salta-press mt-3 inline-flex min-h-[48px] items-center justify-center rounded-[12px] bg-[#ffffff] px-4 font-display text-[14px] font-semibold text-[#000000] hover:bg-[#c8d0cd]"
                 >
                   Ver todas las paradas
                 </button>
@@ -508,14 +529,14 @@ export function SaetaLinesExplorer({
                           {stop.street &&
                             normalizeText(stop.street) !==
                               normalizeText(stop.name) && (
-                              <p className="text-[12px] leading-snug text-[#b5bdba] break-words">
+                              <p className="text-[12px] leading-snug text-[#c8d0cd] break-words">
                                 {stop.street}
                               </p>
                             )}
                         </div>
                       </div>
 
-                      <div className="flex shrink-0 items-center gap-1.5">
+                      <div className="flex shrink-0 items-center gap-2">
                         <button
                           type="button"
                           onClick={() =>
@@ -524,7 +545,7 @@ export function SaetaLinesExplorer({
                             )
                           }
                           aria-label={`Salir desde ${stop.name}`}
-                          className="min-h-[48px] min-w-[66px] rounded-[10px] bg-[#141414] px-2.5 text-[13px] font-semibold text-[#ffffff] transition-colors hover:bg-[#222222]"
+                          className="salta-press min-h-[48px] min-w-[66px] rounded-[12px] border border-[#5e5e5e] bg-[#121212] px-2.5 text-[13px] font-semibold text-[#ffffff] hover:border-[#c8d0cd] hover:bg-[#1f1f1f]"
                         >
                           Salir
                         </button>
@@ -536,7 +557,7 @@ export function SaetaLinesExplorer({
                             )
                           }
                           aria-label={`Llegar hasta ${stop.name}`}
-                          className="min-h-[48px] min-w-[66px] rounded-[10px] bg-[#220807] px-2.5 text-[13px] font-semibold text-[#ff9b95] transition-colors hover:bg-[#330d0b]"
+                          className="salta-press min-h-[48px] min-w-[66px] rounded-[12px] border border-[#5e5e5e] bg-[#220807] px-2.5 text-[13px] font-semibold text-[#ffbeb9] hover:border-[#ffbeb9] hover:bg-[#330d0b]"
                         >
                           Llegar
                         </button>
@@ -549,7 +570,7 @@ export function SaetaLinesExplorer({
                   <button
                     type="button"
                     onClick={() => setVisibleStopsCount(sortedStops.length)}
-                    className="flex min-h-[48px] w-full items-center justify-center rounded-[12px] border border-[#262626] bg-[#0a0a0a] px-4 font-display text-[14px] font-semibold text-[#ffffff] transition-colors hover:bg-[#161616]"
+                    className="salta-press flex min-h-[48px] w-full items-center justify-center rounded-[12px] border border-[#5e5e5e] bg-[#0a0a0a] px-4 font-display text-[14px] font-semibold text-[#ffffff] hover:border-[#666666] hover:bg-[#121212]"
                   >
                     Mostrar todas las paradas ({remainingStopsCount} más)
                   </button>
@@ -572,7 +593,7 @@ export function SaetaLinesExplorer({
                 <h3 className="font-display text-[14px] font-bold text-[#ffffff]">
                   Terminal de línea
                 </h3>
-                <p className="text-[14px] leading-relaxed text-[#b5bdba] break-words">
+                <p className="max-w-[65ch] text-[14px] leading-relaxed text-[#c8d0cd] break-words">
                   {selectedBranch.terminal}
                 </p>
               </div>
@@ -600,7 +621,7 @@ export function SaetaLinesExplorer({
               <h3 className="font-display text-[14px] font-bold text-[#ffffff]">
                 Recorrido oficial calle por calle
               </h3>
-              <p className="text-[14px] leading-relaxed text-[#b5bdba] break-words">
+              <p className="max-w-[65ch] text-[14px] leading-relaxed text-[#c8d0cd] break-words">
                 {selectedBranch.recorridoLiteral}
               </p>
             </div>
@@ -623,7 +644,7 @@ export function SaetaLinesExplorer({
         >
           Líneas SAETA
         </h2>
-        <p className="mt-1 text-[15px] leading-snug text-[#b5bdba]">
+        <p className="mt-1 text-[15px] leading-snug text-[#c8d0cd]">
           Elegí una línea para ver su recorrido y paradas.
         </p>
       </div>
@@ -633,9 +654,10 @@ export function SaetaLinesExplorer({
         <label htmlFor="saeta-lines-search" className="sr-only">
           Buscá línea, barrio o calle
         </label>
-        <div className="flex min-h-[52px] w-full items-center rounded-[12px] border border-[#262626] bg-[#0a0a0a] transition-colors focus-within:border-[#ffffff] focus-within:ring-1 focus-within:ring-[#ffffff]">
-          <Search
-            className="ml-3.5 h-[19px] w-[19px] shrink-0 text-[#b5bdba]"
+        <div className="flex min-h-[48px] w-full items-center rounded-[12px] border border-[#5e5e5e] bg-[#0a0a0a] transition-colors hover:border-[#666666] focus-within:border-[#ffffff] focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-[#ffffff] focus-within:shadow-[0_0_0_4px_#000000]">
+          <MagnifyingGlass
+            className="ml-3.5 h-[19px] w-[19px] shrink-0 text-[#c8d0cd]"
+            weight="regular"
             aria-hidden="true"
           />
           <input
@@ -645,7 +667,7 @@ export function SaetaLinesExplorer({
             onChange={(event) => setQuery(event.target.value)}
             placeholder="Buscá línea, barrio o calle…"
             autoComplete="off"
-            className="min-h-[52px] min-w-0 flex-1 bg-transparent px-2.5 text-[16px] text-[#ffffff] placeholder:text-[#9ca6a2] outline-none focus-visible:outline-none"
+            className="min-h-[48px] min-w-0 flex-1 bg-transparent px-2.5 text-[16px] text-[#ffffff] placeholder:text-[#c8d0cd] outline-none focus-visible:outline-none focus-visible:shadow-none"
           />
           {hasQuery && (
             <button
@@ -653,19 +675,23 @@ export function SaetaLinesExplorer({
               onClick={() => setQuery('')}
               aria-label="Limpiar búsqueda"
               title="Limpiar búsqueda"
-              className="flex h-[52px] min-h-[48px] w-[52px] min-w-[48px] shrink-0 items-center justify-center rounded-r-[11px] text-[#b5bdba] transition-colors hover:bg-[#1a1a1a] hover:text-[#ffffff]"
+              className="salta-press flex h-[48px] min-h-[48px] w-[48px] min-w-[48px] shrink-0 items-center justify-center rounded-r-[11px] text-[#c8d0cd] hover:bg-[#121212] hover:text-[#ffffff]"
             >
-              <X className="h-[19px] w-[19px]" aria-hidden="true" />
+              <X
+                className="h-[19px] w-[19px]"
+                weight="regular"
+                aria-hidden="true"
+              />
             </button>
           )}
         </div>
         {hasQuery && (
           <p
             aria-live="polite"
-            className="text-[13px] text-[#b5bdba] tabular-nums"
+            className="text-[13px] text-[#c8d0cd] tabular-nums"
           >
             {filteredBranches.length === 0
-              ? `No encontramos líneas ni paradas para «${query.trim()}».`
+              ? `No encontramos ramales para «${query.trim()}».`
               : `${formatBranchCount(filteredBranches.length)} ${
                   filteredBranches.length === 1 ? 'encontrado' : 'encontrados'
                 } en las 3 categorías.`}
@@ -678,7 +704,7 @@ export function SaetaLinesExplorer({
         <div
           role="tablist"
           aria-label="Categorías de líneas SAETA"
-          className="grid grid-cols-3 gap-1.5 sm:gap-2"
+          className="grid grid-cols-3 gap-2"
         >
           {CATEGORY_ORDER.map((categoryId) => {
             const isActive = activeCategory === categoryId;
@@ -692,14 +718,14 @@ export function SaetaLinesExplorer({
                 role="tab"
                 aria-selected={isActive}
                 onClick={() => setActiveCategory(categoryId)}
-                className={`flex min-h-[52px] min-w-0 flex-col items-center justify-center rounded-[12px] px-1.5 py-2 text-center leading-tight transition-colors ${
+                className={`salta-press flex min-h-[54px] min-w-0 flex-col items-center justify-center rounded-[12px] border px-1 py-2 text-center leading-tight sm:px-1.5 ${
                   isActive ? style.tabActive : style.tabInactive
                 }`}
               >
                 <span className="font-display text-[12px] font-bold whitespace-nowrap sm:text-[13px]">
                   {meta.label}
                 </span>
-                <span className="font-tabular mt-0.5 inline-flex items-center rounded-full bg-[#000000] px-2 py-0.5 text-[12px] font-semibold leading-none text-[#ffffff]">
+                <span className="font-tabular mt-1 inline-flex items-center rounded-full bg-[#000000] px-2 py-0.5 text-[12px] font-semibold leading-none text-[#ffffff]">
                   {categoryCounts[categoryId]}
                 </span>
               </button>
@@ -708,24 +734,34 @@ export function SaetaLinesExplorer({
         </div>
       )}
 
+      {/* Empty network state */}
+      {!hasQuery && branches.length === 0 && (
+        <div className="rounded-[16px] border border-[#262626] bg-[#0a0a0a] px-4 py-5 text-[14px] text-[#c8d0cd]">
+          Todavía no hay líneas disponibles en la red local.
+        </div>
+      )}
+
       {/* Empty search state */}
       {hasQuery && filteredBranches.length === 0 && (
-        <div className="rounded-[12px] border border-[#262626] bg-[#0a0a0a] px-4 py-4 text-[14px] text-[#ffffff]">
-          <p className="leading-snug">
+        <div className="rounded-[16px] border border-[#262626] bg-[#0a0a0a] px-4 py-4 text-[14px] text-[#ffffff]">
+          <p className="font-display text-[16px] font-bold text-[#ffffff]">
+            No encontramos ramales para &laquo;{query.trim()}&raquo;
+          </p>
+          <p className="mt-1 leading-snug text-[#c8d0cd]">
             Probá con un código (1A, 6D, 7E, TNS), un corredor, un barrio o una
             localidad.
           </p>
           <button
             type="button"
             onClick={() => setQuery('')}
-            className="mt-2.5 inline-flex min-h-[48px] items-center justify-center rounded-[10px] bg-[#ffffff] px-4 font-display text-[14px] font-semibold text-[#000000] transition-colors hover:bg-[#e6e6e6]"
+            className="salta-press mt-3 inline-flex min-h-[48px] items-center justify-center rounded-[12px] bg-[#ffffff] px-4 font-display text-[14px] font-semibold text-[#000000] hover:bg-[#c8d0cd]"
           >
-            Limpiar búsqueda
+            Mostrar todas las líneas
           </button>
         </div>
       )}
 
-      {/* Direct corridor & branch chips list (one tap to open any branch) */}
+      {/* Direct corridor & branch chips list (one tap to open any branch, strict DOM order) */}
       <div className="min-w-0">
         {visibleGroups.map((group) => {
           const style = CATEGORY_STYLES[group.id];
@@ -747,10 +783,11 @@ export function SaetaLinesExplorer({
                     <CategoryIcon
                       category={group.id}
                       className="h-3.5 w-3.5 shrink-0"
+                      weight="bold"
                     />
                     {CATEGORY_META[group.id].label}
                   </span>
-                  <span className="font-tabular text-[13px] text-[#b5bdba]">
+                  <span className="font-tabular text-[13px] text-[#c8d0cd]">
                     {formatBranchCount(groupBranchTotal)}
                   </span>
                 </div>
@@ -766,7 +803,7 @@ export function SaetaLinesExplorer({
                       <h3 className="font-display text-[17px] font-bold leading-snug text-[#ffffff] break-words">
                         {corridor.name}
                       </h3>
-                      <span className="font-tabular shrink-0 whitespace-nowrap text-[13px] text-[#b5bdba]">
+                      <span className="font-tabular shrink-0 whitespace-nowrap text-[13px] text-[#c8d0cd]">
                         {formatBranchCount(corridor.branches.length)}
                       </span>
                     </div>
@@ -780,7 +817,7 @@ export function SaetaLinesExplorer({
                             key={branch.id}
                             type="button"
                             onClick={() => onSelectBranch(branch)}
-                            className="inline-flex min-h-[48px] max-w-full items-center gap-2 rounded-[12px] border border-[#262626] bg-[#0a0a0a] px-3 py-1.5 text-left text-[#ffffff] transition-colors hover:bg-[#161616]"
+                            className="salta-press inline-flex min-h-[48px] max-w-full items-center gap-2 rounded-[12px] border border-[#5e5e5e] bg-[#0a0a0a] px-3 py-1.5 text-left text-[#ffffff] hover:border-[#666666] hover:bg-[#121212]"
                           >
                             <span
                               className={`font-display inline-flex shrink-0 items-center justify-center rounded-[8px] px-2.5 py-1 text-[13px] font-bold leading-none text-[#ffffff] tabular-nums whitespace-nowrap ${style.badgeBg}`}
