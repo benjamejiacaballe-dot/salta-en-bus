@@ -31,7 +31,7 @@ tokens:
     focus_inner: "#000000"
   typography:
     display_font: "Bricolage Grotesque Variable"
-    body_font: "Geist Variable"
+    body_font: "Figtree"
     mono_font: "JetBrains Mono Variable"
     min_size: "12px"
     base_size: "16px"
@@ -77,7 +77,7 @@ Herramienta cartográfica de precisión urbana pensada para Salta Capital y el V
 ## 3. Typography Rules
 - **100 % autoalojadas (WOFF2 vía Fontsource)** — cero `<link>` externos a Google Fonts, cero CLS.
 - **Display / Códigos / Títulos:** `Bricolage Grotesque Variable` (pesos 600–800, `tracking-tight`, `text-wrap: balance`).
-- **Cuerpo e interfaz:** `Geist Variable` (pesos 400–700, base `16px`, mínimo estricto `12px`).
+- **Cuerpo e interfaz:** `Figtree` (pesos 300–900, base `16px`, mínimo estricto `12px`).
 - **Datos tabulares:** `JetBrains Mono Variable` (`font-variant-numeric: tabular-nums`).
 - Prohibido `Instrument Serif`, palabras sueltas en cursiva decorativa o etiquetas mayúsculas repetidas sobre cada título.
 

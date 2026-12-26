@@ -8,8 +8,8 @@ import {
   CaretUp,
   CircleNotch,
   Clock,
+  ClockCounterClockwise,
   Compass,
-  Crosshair,
   Footprints,
   GitBranch,
   GpsFix,
@@ -30,6 +30,7 @@ import {
   type CategoryId,
   type ComputedRoute,
   type FavoriteTrip,
+  type FocusedMapPoint,
   type GeoLocateTarget,
   type GeoNotice,
   type MapPickTarget,
@@ -57,6 +58,7 @@ export interface RoutePlannerPanelProps {
   geoNotice: GeoNotice | null;
   favorites?: FavoriteTrip[];
   isCurrentFavorite?: boolean;
+  recentPlaces?: NamedPlace[];
   onOriginChange: (place: NamedPlace) => void;
   onDestinationChange: (place: NamedPlace) => void;
   onSwap: () => void;
@@ -70,6 +72,7 @@ export interface RoutePlannerPanelProps {
   onApplyFavorite?: (fav: FavoriteTrip) => void;
   onDeleteFavorite?: (favId: string) => void;
   onShareRoute?: (route: ComputedRoute) => void;
+  onFocusStopOnMap?: (point: FocusedMapPoint) => void;
   onOpenLinesTab: () => void;
   onViewOnMapMobile?: () => void;
 }
@@ -91,6 +94,30 @@ function formatTransfers(transfers: number): string {
   if (transfers === 0) return 'Directo';
   if (transfers === 1) return '1 transbordo';
   return `${transfers} transbordos`;
+}
+
+function formatArrivalTime(totalMinutes: number, nowMs: number): string {
+  const arrival = new Date(nowMs + totalMinutes * 60_000);
+  const hh = String(arrival.getHours()).padStart(2, '0');
+  const mm = String(arrival.getMinutes()).padStart(2, '0');
+  return `Llega ~${hh}:${mm}`;
+}
+
+function buildStopFocusPoint(
+  stop: BusLeg['boardStop'],
+  branchCode: string,
+  accentColor: string
+): FocusedMapPoint {
+  return {
+    id: stop.id,
+    lat: stop.lat,
+    lng: stop.lng,
+    label: stop.name,
+    subtitle: stop.street
+      ? `${stop.street} · Línea ${branchCode}`
+      : `Parada · Línea ${branchCode}`,
+    accentColor,
+  };
 }
 
 function buildRouteHeadline(busLegs: BusLeg[]): string {
@@ -153,6 +180,8 @@ function CategoryBranchPill({
   );
 }
 
+type ComboboxSuggestion = PlaceSuggestion | (NamedPlace & { source: 'recent' });
+
 interface UnifiedPlaceRowProps {
   id: string;
   label: string;
@@ -161,6 +190,7 @@ interface UnifiedPlaceRowProps {
   placeholder: string;
   kind: 'origin' | 'destination';
   branches: BusBranch[];
+  recentPlaces?: NamedPlace[];
   isPickingThis: boolean;
   geoLoadingTarget: GeoLocateTarget | null;
   externalInputRef?: RefObject<HTMLInputElement | null>;
@@ -177,6 +207,7 @@ function UnifiedPlaceRow({
   placeholder,
   kind,
   branches,
+  recentPlaces = [],
   isPickingThis,
   geoLoadingTarget,
   externalInputRef,
@@ -245,18 +276,38 @@ function UnifiedPlaceRow({
     };
   }, [inputValue, isOpen, hasTyped, value?.label]);
 
-  const suggestions = useMemo(() => {
-    const seen = new Set(localResults.map((item) => item.label.trim().toLowerCase()));
-    const merged: PlaceSuggestion[] = [...localResults];
-    for (const remote of remoteResults) {
-      const key = remote.label.trim().toLowerCase();
-      if (!seen.has(key)) {
+  const suggestions = useMemo<ComboboxSuggestion[]>(() => {
+    const merged: ComboboxSuggestion[] = [];
+    const seen = new Set<string>();
+
+    if (!hasTyped && recentPlaces.length > 0) {
+      for (const recent of recentPlaces) {
+        const key = recent.label.trim().toLowerCase();
+        if (!key || seen.has(key)) continue;
         seen.add(key);
-        merged.push(remote);
+        merged.push({
+          ...recent,
+          source: 'recent',
+        });
       }
     }
+
+    for (const local of localResults) {
+      const key = local.label.trim().toLowerCase();
+      if (!key || seen.has(key)) continue;
+      seen.add(key);
+      merged.push(local);
+    }
+
+    for (const remote of remoteResults) {
+      const key = remote.label.trim().toLowerCase();
+      if (!key || seen.has(key)) continue;
+      seen.add(key);
+      merged.push(remote);
+    }
+
     return merged;
-  }, [localResults, remoteResults]);
+  }, [hasTyped, recentPlaces, localResults, remoteResults]);
 
   const totalOptions = 1 + suggestions.length;
   const isLocatingThis = geoLoadingTarget === kind;
@@ -275,7 +326,7 @@ function UnifiedPlaceRow({
     return () => document.removeEventListener('pointerdown', handleOutsidePointer);
   }, [isOpen, value?.label]);
 
-  function handleSelectSuggestion(item: PlaceSuggestion) {
+  function handleSelectSuggestion(item: ComboboxSuggestion) {
     onSelect({
       id: item.id,
       label: item.label,
@@ -374,7 +425,7 @@ function UnifiedPlaceRow({
           }`}
         />
         {isOrigin ? (
-          <span className="h-3.5 w-3.5 shrink-0 rounded-full border-[2.5px] border-[#ffffff] bg-[#0a0a0a]" />
+          <span className="h-3.5 w-3.5 shrink-0 rounded-full border-[2.5px] border-[#ffffff] bg-[#0d0d0d]" />
         ) : (
           <span className="h-3 w-3 shrink-0 rounded-[2px] bg-[#ef443b]" />
         )}
@@ -447,19 +498,11 @@ function UnifiedPlaceRow({
               : 'text-[#c8d0cd] hover:bg-[#1a1a1a] hover:text-[#ffffff]'
           }`}
         >
-          {isOrigin ? (
-            <Crosshair
-              className="h-[18px] w-[18px] shrink-0"
-              weight={isPickingThis ? 'bold' : 'regular'}
-              aria-hidden="true"
-            />
-          ) : (
-            <MapPin
-              className="h-[18px] w-[18px] shrink-0"
-              weight={isPickingThis ? 'bold' : 'regular'}
-              aria-hidden="true"
-            />
-          )}
+          <MapPin
+            className="h-[18px] w-[18px] shrink-0"
+            weight={isPickingThis ? 'bold' : 'regular'}
+            aria-hidden="true"
+          />
         </button>
       </div>
 
@@ -509,9 +552,10 @@ function UnifiedPlaceRow({
 
             {suggestions.map((item, idx) => {
               const isActive = activeIndex === idx + 1;
+              const isRecent = item.source === 'recent';
               return (
                 <button
-                  key={item.id}
+                  key={isRecent ? `recent-${item.id}` : item.id}
                   id={`${listboxId}-opt-${idx}`}
                   type="button"
                   role="option"
@@ -523,19 +567,32 @@ function UnifiedPlaceRow({
                       : 'bg-[#0a0a0a] hover:bg-[#121212]'
                   }`}
                 >
-                  <MapPin
-                    className="mt-0.5 h-4 w-4 shrink-0 text-[#c8d0cd]"
-                    weight="regular"
-                    aria-hidden="true"
-                  />
+                  {isRecent ? (
+                    <ClockCounterClockwise
+                      className="mt-0.5 h-4 w-4 shrink-0 text-[#c8d0cd]"
+                      weight="regular"
+                      aria-hidden="true"
+                    />
+                  ) : (
+                    <MapPin
+                      className="mt-0.5 h-4 w-4 shrink-0 text-[#c8d0cd]"
+                      weight="regular"
+                      aria-hidden="true"
+                    />
+                  )}
                   <span className="min-w-0 flex-1">
                     <span className="block break-words text-[15px] font-semibold leading-snug text-[#ffffff]">
                       {item.label}
                     </span>
                     <span className="block break-words text-[12px] leading-snug text-[#c8d0cd]">
-                      {item.subtitle ||
-                        (item.source === 'osm' ? 'Dirección en Salta' : 'Lugar de Salta')}
-                      {item.source === 'osm' ? ' · OSM' : ''}
+                      {isRecent
+                        ? item.subtitle
+                          ? `${item.subtitle} · Reciente`
+                          : 'Reciente'
+                        : `${
+                            item.subtitle ||
+                            (item.source === 'osm' ? 'Dirección en Salta' : 'Lugar de Salta')
+                          }${item.source === 'osm' ? ' · OSM' : ''}`}
                     </span>
                   </span>
                 </button>
@@ -571,6 +628,7 @@ interface RouteItineraryProps {
   expandedStopsMap: Record<string, boolean>;
   onToggleStops: (key: string) => void;
   onShareRoute?: (route: ComputedRoute) => void;
+  onFocusStopOnMap?: (point: FocusedMapPoint) => void;
   onViewOnMapMobile?: () => void;
 }
 
@@ -580,6 +638,7 @@ function RouteItinerary({
   expandedStopsMap,
   onToggleStops,
   onShareRoute,
+  onFocusStopOnMap,
   onViewOnMapMobile,
 }: RouteItineraryProps) {
   const baseStopsId = useId();
@@ -712,13 +771,39 @@ function RouteItinerary({
           </p>
 
           <div className="mt-1.5">
-            <p className="break-words text-[14px] leading-snug text-[#ffffff]">
-              <span className="text-[#c8d0cd]">Subís en </span>
-              <strong className="font-semibold">{leg.boardStop.name}</strong>
-              {leg.boardStop.street && (
-                <span className="text-[13px] text-[#c8d0cd]"> · {leg.boardStop.street}</span>
-              )}
-            </p>
+            {onFocusStopOnMap ? (
+              <button
+                type="button"
+                onClick={() =>
+                  onFocusStopOnMap(
+                    buildStopFocusPoint(leg.boardStop, leg.branchCode, meta.mapStroke)
+                  )
+                }
+                aria-label={`Ver parada ${leg.boardStop.name} en el mapa`}
+                className="salta-press -mx-2 flex min-h-[48px] w-full items-center justify-between gap-2 rounded-[10px] px-2 text-left hover:bg-[#121212] focus-visible:outline-offset-[-2px]"
+              >
+                <span className="min-w-0 flex-1 break-words text-[14px] leading-snug text-[#ffffff]">
+                  <span className="text-[#c8d0cd]">Subís en </span>
+                  <strong className="font-semibold">{leg.boardStop.name}</strong>
+                  {leg.boardStop.street && (
+                    <span className="text-[13px] text-[#c8d0cd]"> · {leg.boardStop.street}</span>
+                  )}
+                </span>
+                <MapPin
+                  className="h-4 w-4 shrink-0 text-[#c8d0cd]"
+                  weight="regular"
+                  aria-hidden="true"
+                />
+              </button>
+            ) : (
+              <p className="break-words text-[14px] leading-snug text-[#ffffff]">
+                <span className="text-[#c8d0cd]">Subís en </span>
+                <strong className="font-semibold">{leg.boardStop.name}</strong>
+                {leg.boardStop.street && (
+                  <span className="text-[13px] text-[#c8d0cd]"> · {leg.boardStop.street}</span>
+                )}
+              </p>
+            )}
           </div>
 
           <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[13px] text-[#c8d0cd]">
@@ -740,7 +825,7 @@ function RouteItinerary({
           </div>
 
           {leg.intermediateStops.length > 0 && (
-            <div className="mt-0.5">
+            <div className="mt-1">
               <button
                 type="button"
                 aria-expanded={isStopsOpen}
@@ -767,41 +852,108 @@ function RouteItinerary({
                   id={stopsListId}
                   className={`mt-1 space-y-2 pb-2 ${
                     leg.intermediateStops.length > 12
-                      ? 'panel-scroll max-h-[260px] overflow-y-auto pr-1'
+                      ? `panel-scroll max-h-[260px] overflow-y-auto pr-1 ${
+                          onFocusStopOnMap ? 'pl-2' : ''
+                        }`
                       : ''
                   }`}
                 >
-                  {leg.intermediateStops.map((stop, stopIdx) => (
-                    <li
-                      key={stop.id}
-                      className="flex items-start gap-2.5 text-[13px] text-[#c8d0cd]"
-                    >
-                      <span
-                        className="mt-1.5 h-2 w-2 shrink-0 rounded-full"
-                        style={{ backgroundColor: meta.mapStroke }}
-                        aria-hidden="true"
-                      />
-                      <span className="min-w-0 flex-1 break-words leading-snug">
-                        <span className="font-tabular mr-1.5 text-[12px] text-[#c8d0cd]">
-                          {stopIdx + 1}.
+                  {leg.intermediateStops.map((stop, stopIdx) =>
+                    onFocusStopOnMap ? (
+                      <li key={stop.id} className="text-[13px] text-[#c8d0cd]">
+                        <button
+                          type="button"
+                          onClick={() =>
+                            onFocusStopOnMap(
+                              buildStopFocusPoint(stop, leg.branchCode, meta.mapStroke)
+                            )
+                          }
+                          aria-label={`Ver parada ${stop.name} en el mapa`}
+                          className="salta-press -mx-2 flex min-h-[48px] w-full items-center justify-between gap-2 rounded-[10px] px-2 text-left hover:bg-[#121212] focus-visible:outline-offset-[-2px]"
+                        >
+                          <span className="flex min-w-0 flex-1 items-start gap-2.5">
+                            <span
+                              className="mt-1.5 h-2 w-2 shrink-0 rounded-full"
+                              style={{ backgroundColor: meta.mapStroke }}
+                              aria-hidden="true"
+                            />
+                            <span className="min-w-0 flex-1 break-words leading-snug">
+                              <span className="font-tabular mr-1.5 text-[12px] text-[#c8d0cd]">
+                                {stopIdx + 1}.
+                              </span>
+                              <span className="font-medium text-[#ffffff]">{stop.name}</span>
+                              {stop.street && (
+                                <span className="block text-[12px] text-[#c8d0cd]">
+                                  {stop.street}
+                                </span>
+                              )}
+                            </span>
+                          </span>
+                          <MapPin
+                            className="h-4 w-4 shrink-0 text-[#c8d0cd]"
+                            weight="regular"
+                            aria-hidden="true"
+                          />
+                        </button>
+                      </li>
+                    ) : (
+                      <li
+                        key={stop.id}
+                        className="flex items-start gap-2.5 text-[13px] text-[#c8d0cd]"
+                      >
+                        <span
+                          className="mt-1.5 h-2 w-2 shrink-0 rounded-full"
+                          style={{ backgroundColor: meta.mapStroke }}
+                          aria-hidden="true"
+                        />
+                        <span className="min-w-0 flex-1 break-words leading-snug">
+                          <span className="font-tabular mr-1.5 text-[12px] text-[#c8d0cd]">
+                            {stopIdx + 1}.
+                          </span>
+                          <span className="font-medium text-[#ffffff]">{stop.name}</span>
+                          {stop.street && (
+                            <span className="block text-[12px] text-[#c8d0cd]">{stop.street}</span>
+                          )}
                         </span>
-                        <span className="font-medium text-[#ffffff]">{stop.name}</span>
-                        {stop.street && (
-                          <span className="block text-[12px] text-[#c8d0cd]">{stop.street}</span>
-                        )}
-                      </span>
-                    </li>
-                  ))}
+                      </li>
+                    )
+                  )}
                 </ol>
               )}
             </div>
           )}
 
-          <p className="mt-1 break-words text-[14px] leading-snug text-[#ffffff]">
-            <span className="text-[#c8d0cd]">Bajás en </span>
-            <strong className="font-semibold">{leg.alightStop.name}</strong>
-            {isLastLeg && <span className="font-semibold text-[#c8d0cd]"> · Llegada</span>}
-          </p>
+          <div className="mt-1">
+            {onFocusStopOnMap ? (
+              <button
+                type="button"
+                onClick={() =>
+                  onFocusStopOnMap(
+                    buildStopFocusPoint(leg.alightStop, leg.branchCode, meta.mapStroke)
+                  )
+                }
+                aria-label={`Ver parada ${leg.alightStop.name} en el mapa`}
+                className="salta-press -mx-2 flex min-h-[48px] w-full items-center justify-between gap-2 rounded-[10px] px-2 text-left hover:bg-[#121212] focus-visible:outline-offset-[-2px]"
+              >
+                <span className="min-w-0 flex-1 break-words text-[14px] leading-snug text-[#ffffff]">
+                  <span className="text-[#c8d0cd]">Bajás en </span>
+                  <strong className="font-semibold">{leg.alightStop.name}</strong>
+                  {isLastLeg && <span className="font-semibold text-[#c8d0cd]"> · Llegada</span>}
+                </span>
+                <MapPin
+                  className="h-4 w-4 shrink-0 text-[#c8d0cd]"
+                  weight="regular"
+                  aria-hidden="true"
+                />
+              </button>
+            ) : (
+              <p className="break-words text-[14px] leading-snug text-[#ffffff]">
+                <span className="text-[#c8d0cd]">Bajás en </span>
+                <strong className="font-semibold">{leg.alightStop.name}</strong>
+                {isLastLeg && <span className="font-semibold text-[#c8d0cd]"> · Llegada</span>}
+              </p>
+            )}
+          </div>
         </div>
       </li>
     );
@@ -868,6 +1020,7 @@ export function RoutePlannerPanel({
   geoNotice,
   favorites,
   isCurrentFavorite = false,
+  recentPlaces,
   onOriginChange,
   onDestinationChange,
   onSwap,
@@ -881,6 +1034,7 @@ export function RoutePlannerPanel({
   onApplyFavorite,
   onDeleteFavorite,
   onShareRoute,
+  onFocusStopOnMap,
   onOpenLinesTab,
   onViewOnMapMobile,
 }: RoutePlannerPanelProps) {
@@ -889,6 +1043,7 @@ export function RoutePlannerPanel({
   const destInputRef = useRef<HTMLInputElement>(null);
   const [expandedStopsMap, setExpandedStopsMap] = useState<Record<string, boolean>>({});
   const [expandedMobileRouteId, setExpandedMobileRouteId] = useState<string | null>(null);
+  const [swapRotated, setSwapRotated] = useState(false);
 
   const canCompute = Boolean(origin && destination);
   const isSamePoint = Boolean(
@@ -896,7 +1051,10 @@ export function RoutePlannerPanel({
   );
   const isOriginLocating = geoLoadingTarget === 'origin';
   const isDestLocating = geoLoadingTarget === 'destination';
+  const isOriginGps = Boolean(origin?.id.startsWith('gps-'));
+  const isDestGps = Boolean(destination?.id.startsWith('gps-'));
   const hasFavorites = Boolean(favorites && favorites.length > 0);
+  const renderNowMs = routes.length > 0 ? Date.now() : 0;
 
   const geoNoticeTone =
     geoNotice?.kind === 'error'
@@ -931,7 +1089,7 @@ export function RoutePlannerPanel({
         </h2>
 
         <div className="mt-3 grid w-full min-w-0 grid-cols-[minmax(0,1fr)_48px] items-center gap-2">
-          <div className="relative w-full min-w-0 rounded-[16px] border border-[#5e5e5e] bg-[#0a0a0a]">
+          <div className="salta-hero-card relative w-full min-w-0 rounded-[16px] border border-[#5e5e5e] bg-[#0d0d0d]">
             <UnifiedPlaceRow
               id={originInputId}
               label="Desde"
@@ -940,6 +1098,7 @@ export function RoutePlannerPanel({
               value={origin}
               placeholder="Desde: barrio, plaza o parada"
               branches={branches}
+              recentPlaces={recentPlaces}
               isPickingThis={mapPickTarget === 'origin'}
               geoLoadingTarget={geoLoadingTarget}
               onSelect={onOriginChange}
@@ -956,6 +1115,7 @@ export function RoutePlannerPanel({
               value={destination}
               placeholder="Hasta: barrio, destino o parada"
               branches={branches}
+              recentPlaces={recentPlaces}
               isPickingThis={mapPickTarget === 'destination'}
               geoLoadingTarget={geoLoadingTarget}
               externalInputRef={destInputRef}
@@ -969,24 +1129,36 @@ export function RoutePlannerPanel({
 
           <button
             type="button"
-            onClick={onSwap}
+            onClick={() => {
+              setSwapRotated((prev) => !prev);
+              onSwap();
+            }}
             aria-label="Invertir origen y destino"
             title="Invertir origen y destino"
             className="salta-press flex h-12 w-12 min-h-[48px] min-w-[48px] shrink-0 items-center justify-center rounded-full border border-[#5e5e5e] bg-[#0a0a0a] text-[#ffffff] hover:bg-[#121212]"
           >
-            <ArrowsDownUp className="h-5 w-5 shrink-0" weight="regular" aria-hidden="true" />
+            <ArrowsDownUp
+              className={`h-5 w-5 shrink-0 motion-safe:transition-transform motion-safe:duration-200 ${
+                swapRotated ? 'rotate-180' : 'rotate-0'
+              }`}
+              weight="regular"
+              aria-hidden="true"
+            />
           </button>
         </div>
 
         <div className="mt-2.5 grid w-full min-w-0 grid-cols-2 gap-2">
           <button
             type="button"
+            aria-pressed={isOriginGps}
             onClick={() => onUseCurrentLocation('origin')}
             disabled={geoLoadingTarget !== null}
             className={`salta-press inline-flex min-h-[48px] min-w-[48px] items-center justify-center gap-1.5 rounded-[12px] border px-2 text-[13px] font-semibold leading-tight disabled:cursor-wait ${
               isOriginLocating
                 ? 'border-[#ffffff] bg-[#ffffff] text-[#000000]'
-                : 'border-[#5e5e5e] bg-[#0a0a0a] text-[#ffffff] hover:bg-[#121212] disabled:opacity-65'
+                : isOriginGps
+                  ? 'border-[#96d5ff] bg-[#071822] text-[#96d5ff] hover:bg-[#0b2330] disabled:opacity-65'
+                  : 'border-[#5e5e5e] bg-[#0a0a0a] text-[#ffffff] hover:bg-[#121212] disabled:opacity-65'
             }`}
           >
             {isOriginLocating ? (
@@ -996,19 +1168,26 @@ export function RoutePlannerPanel({
                 aria-hidden="true"
               />
             ) : (
-              <GpsFix className="h-4 w-4 shrink-0" weight="regular" aria-hidden="true" />
+              <GpsFix
+                className="h-4 w-4 shrink-0 text-[#96d5ff]"
+                weight={isOriginGps ? 'bold' : 'regular'}
+                aria-hidden="true"
+              />
             )}
             <span>Desde mi ubicación</span>
           </button>
 
           <button
             type="button"
+            aria-pressed={isDestGps}
             onClick={() => onUseCurrentLocation('destination')}
             disabled={geoLoadingTarget !== null}
             className={`salta-press inline-flex min-h-[48px] min-w-[48px] items-center justify-center gap-1.5 rounded-[12px] border px-2 text-[13px] font-semibold leading-tight disabled:cursor-wait ${
               isDestLocating
                 ? 'border-[#ffffff] bg-[#ffffff] text-[#000000]'
-                : 'border-[#5e5e5e] bg-[#0a0a0a] text-[#ffffff] hover:bg-[#121212] disabled:opacity-65'
+                : isDestGps
+                  ? 'border-[#96d5ff] bg-[#071822] text-[#96d5ff] hover:bg-[#0b2330] disabled:opacity-65'
+                  : 'border-[#5e5e5e] bg-[#0a0a0a] text-[#ffffff] hover:bg-[#121212] disabled:opacity-65'
             }`}
           >
             {isDestLocating ? (
@@ -1018,7 +1197,11 @@ export function RoutePlannerPanel({
                 aria-hidden="true"
               />
             ) : (
-              <GpsFix className="h-4 w-4 shrink-0" weight="regular" aria-hidden="true" />
+              <GpsFix
+                className="h-4 w-4 shrink-0 text-[#96d5ff]"
+                weight={isDestGps ? 'bold' : 'regular'}
+                aria-hidden="true"
+              />
             )}
             <span>Hasta mi ubicación</span>
           </button>
@@ -1066,31 +1249,37 @@ export function RoutePlannerPanel({
         )}
 
         {hasFavorites && favorites && (
-          <div className="mt-3 w-full min-w-0">
+          <div className="mt-3 w-full min-w-0 max-w-full">
             <p className="mb-1.5 text-[13px] font-semibold text-[#c8d0cd]">
               Tus favoritos
             </p>
-            <ul className="m-0 flex list-none flex-col gap-2 p-0">
+            <ul className="salta-scroll-strip m-0 flex w-full min-w-0 max-w-full flex-nowrap list-none gap-2 overflow-x-auto p-0 pb-0.5 snap-x">
               {favorites.map((fav) => (
-                <li key={fav.id} className="flex w-full min-w-0 items-center gap-2">
+                <li
+                  key={fav.id}
+                  className="flex shrink-0 snap-start items-center rounded-[12px] border border-[#5e5e5e] bg-[#0a0a0a]"
+                >
                   <button
                     type="button"
+                    title={fav.label}
                     onClick={() => onApplyFavorite?.(fav)}
-                    className="salta-press flex min-h-[48px] min-w-0 flex-1 items-center gap-2.5 rounded-[12px] border border-[#5e5e5e] bg-[#0a0a0a] px-3.5 py-2 text-left text-[14px] font-medium text-[#ffffff] hover:bg-[#121212]"
+                    className={`salta-press inline-flex min-h-[48px] min-w-[48px] shrink-0 items-center gap-2 whitespace-nowrap px-3 text-left text-[14px] font-medium text-[#ffffff] hover:bg-[#121212] focus-visible:outline-offset-[-2px] ${
+                      onDeleteFavorite ? 'rounded-l-[11px]' : 'rounded-[11px]'
+                    }`}
                   >
                     <BookmarkSimple
                       className="h-4 w-4 shrink-0 text-[#ffffff]"
                       weight="fill"
                       aria-hidden="true"
                     />
-                    <span className="min-w-0 flex-1 truncate">{fav.label}</span>
+                    <span className="max-w-[220px] truncate">{fav.label}</span>
                   </button>
                   {onDeleteFavorite && (
                     <button
                       type="button"
                       onClick={() => onDeleteFavorite(fav.id)}
                       aria-label={`Eliminar favorito ${fav.label}`}
-                      className="salta-press flex min-h-[48px] min-w-[48px] shrink-0 items-center justify-center rounded-[12px] border border-[#5e5e5e] bg-[#0a0a0a] text-[#c8d0cd] hover:border-[#c42b23] hover:bg-[#220807] hover:text-[#ffbeb9]"
+                      className="salta-press flex min-h-[48px] min-w-[48px] shrink-0 items-center justify-center rounded-r-[11px] border-l border-[#262626] text-[#c8d0cd] hover:bg-[#220807] hover:text-[#ffbeb9] focus-visible:outline-offset-[-2px]"
                     >
                       <Trash
                         className="h-[18px] w-[18px] shrink-0"
@@ -1105,7 +1294,7 @@ export function RoutePlannerPanel({
           </div>
         )}
 
-        <div className="mt-2.5 w-full min-w-0">
+        <div className="mt-2.5 w-full min-w-0 max-w-full">
           <div className="mb-1.5 flex items-center justify-between gap-2">
             <p className="text-[13px] font-semibold text-[#c8d0cd]">
               Viajes frecuentes
@@ -1131,7 +1320,8 @@ export function RoutePlannerPanel({
             )}
           </div>
           <div
-            className="grid w-full min-w-0 grid-cols-2 gap-2"
+            role="group"
+            className="salta-scroll-strip flex w-full min-w-0 max-w-full flex-nowrap gap-2 overflow-x-auto pb-0.5 snap-x"
             aria-label="Viajes frecuentes sugeridos"
           >
             {QUICK_TRIP_PRESETS.map((preset) => {
@@ -1143,7 +1333,7 @@ export function RoutePlannerPanel({
                   type="button"
                   aria-pressed={isPresetActive}
                   onClick={() => onApplyPreset(preset.id)}
-                  className={`salta-press flex min-h-[48px] min-w-[48px] items-center justify-center rounded-[12px] border px-2 py-1.5 text-center text-[12px] leading-tight sm:text-[13px] ${
+                  className={`salta-press flex min-h-[48px] min-w-[48px] shrink-0 snap-start items-center justify-center whitespace-nowrap rounded-full border px-3.5 text-[13px] leading-none ${
                     isPresetActive
                       ? 'border-[#ffffff] bg-[#ffffff] font-semibold text-[#000000]'
                       : 'border-[#5e5e5e] bg-[#0a0a0a] font-medium text-[#ffffff] hover:bg-[#121212]'
@@ -1270,9 +1460,13 @@ export function RoutePlannerPanel({
               routeIndex === 0
                 ? 'Mejor opción'
                 : route.transfers === 0 && busLegs.length > 0
-                  ? 'Directa'
+                  ? 'Directo'
                   : null;
             const headline = buildRouteHeadline(busLegs);
+            const nonEmptyLegs = route.legs.filter(
+              (leg) => leg.type === 'bus' || leg.durationMin > 0 || leg.distanceMeters > 0
+            );
+            const barLegs = nonEmptyLegs.length > 0 ? nonEmptyLegs : route.legs;
             const walkSummary =
               route.totalWalkMeters === 0
                 ? 'En parada'
@@ -1345,10 +1539,15 @@ export function RoutePlannerPanel({
                     </div>
 
                     <div className="shrink-0 text-right">
-                      <span className="font-display text-[30px] font-bold leading-none tracking-tight text-[#ffffff] tabular-nums">
-                        {route.totalMinutes}
+                      <span className="block">
+                        <span className="font-display text-[30px] font-bold leading-none tracking-tight text-[#ffffff] tabular-nums">
+                          {route.totalMinutes}
+                        </span>
+                        <span className="ml-1 text-[14px] font-medium text-[#c8d0cd]">min</span>
                       </span>
-                      <span className="ml-1 text-[14px] font-medium text-[#c8d0cd]">min</span>
+                      <span className="mt-1 block whitespace-nowrap text-[12px] leading-none text-[#c8d0cd] tabular-nums">
+                        {formatArrivalTime(route.totalMinutes, renderNowMs)}
+                      </span>
                     </div>
                   </div>
 
@@ -1356,7 +1555,32 @@ export function RoutePlannerPanel({
                     {headline}
                   </p>
 
-                  <p className="mt-1 break-words text-[14px] leading-snug text-[#c8d0cd] tabular-nums">
+                  <span
+                    className="mt-2 flex h-1.5 w-full gap-1 overflow-hidden rounded-full bg-[#121212]"
+                    aria-hidden="true"
+                  >
+                    {barLegs.map((leg, idx) => {
+                      const legDuration =
+                        leg.type === 'walk' ? leg.durationMin : leg.waitMin + leg.rideMin;
+                      const barColor =
+                        leg.type === 'walk'
+                          ? '#b2d3e6'
+                          : CATEGORY_META[leg.category].mapStroke;
+                      return (
+                        <span
+                          key={`seg-${route.id}-${idx}`}
+                          className="block h-full min-w-[4px] rounded-full"
+                          style={{
+                            flexGrow: Math.max(1, legDuration),
+                            flexBasis: 0,
+                            backgroundColor: barColor,
+                          }}
+                        />
+                      );
+                    })}
+                  </span>
+
+                  <p className="mt-2 break-words text-[14px] leading-snug text-[#c8d0cd] tabular-nums">
                     {walkSummary} · {formatTransfers(route.transfers)}
                     {route.busStopCount > 0 &&
                       ` · ${route.busStopCount} ${
@@ -1367,70 +1591,81 @@ export function RoutePlannerPanel({
 
                 {isSelected && (
                   <div
-                    className={`mt-3 space-y-2 md:hidden ${
-                      isMobileOpen ? 'pb-2' : 'pb-6'
+                    className={`mt-3 flex items-center gap-2 md:hidden ${
+                      isMobileOpen ? 'pb-2' : 'pb-4'
                     }`}
                   >
-                    <div
-                      className={`grid gap-2 ${
-                        onViewOnMapMobile ? 'grid-cols-2' : 'grid-cols-1'
-                      }`}
-                    >
-                      {onViewOnMapMobile && (
-                        <button
-                          type="button"
-                          onClick={onViewOnMapMobile}
-                          className="salta-press inline-flex min-h-[48px] min-w-[48px] items-center justify-center gap-2 rounded-[12px] bg-[#ffffff] px-3 text-[14px] font-semibold text-[#000000] hover:bg-[#e6e6e6]"
-                        >
-                          <MapTrifold
-                            className="h-4 w-4 shrink-0"
-                            weight="bold"
-                            aria-hidden="true"
-                          />
-                          <span>Ver en el mapa</span>
-                        </button>
-                      )}
-
+                    {onViewOnMapMobile && (
                       <button
                         type="button"
-                        aria-expanded={isMobileOpen}
-                        aria-controls={detailId}
-                        onClick={() =>
-                          setExpandedMobileRouteId((prev) =>
-                            prev === route.id ? null : route.id
-                          )
-                        }
-                        className="salta-press inline-flex min-h-[48px] min-w-[48px] items-center justify-center gap-1.5 rounded-[12px] border border-[#5e5e5e] bg-[#0a0a0a] px-3 text-[14px] font-semibold text-[#ffffff] hover:bg-[#121212]"
+                        onClick={onViewOnMapMobile}
+                        className="salta-press inline-flex min-h-[48px] min-w-[48px] flex-1 items-center justify-center gap-2 whitespace-nowrap rounded-[12px] bg-[#ffffff] px-3 text-[14px] font-semibold text-[#000000] hover:bg-[#e6e6e6]"
                       >
-                        <span>{isMobileOpen ? 'Ocultar pasos' : 'Ver pasos'}</span>
-                        {isMobileOpen ? (
-                          <CaretUp
-                            className="h-4 w-4 shrink-0"
-                            weight="bold"
-                            aria-hidden="true"
-                          />
-                        ) : (
-                          <CaretDown
-                            className="h-4 w-4 shrink-0"
-                            weight="bold"
-                            aria-hidden="true"
-                          />
-                        )}
+                        <MapTrifold
+                          className="h-4 w-4 shrink-0"
+                          weight="bold"
+                          aria-hidden="true"
+                        />
+                        <span>Ver en el mapa</span>
                       </button>
-                    </div>
+                    )}
+
+                    <button
+                      type="button"
+                      aria-expanded={isMobileOpen}
+                      aria-controls={detailId}
+                      onClick={() => {
+                        const willOpen = !isMobileOpen;
+                        setExpandedMobileRouteId((prev) =>
+                          prev === route.id ? null : route.id
+                        );
+                        if (willOpen) {
+                          const reduced =
+                            typeof window !== 'undefined' &&
+                            window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+                          window.requestAnimationFrame(() => {
+                            window.requestAnimationFrame(() => {
+                              document.getElementById(detailId)?.scrollIntoView({
+                                behavior: reduced ? 'auto' : 'smooth',
+                                block: 'nearest',
+                              });
+                            });
+                          });
+                        }
+                      }}
+                      className={`salta-press inline-flex min-h-[48px] min-w-[48px] items-center justify-center gap-1.5 whitespace-nowrap rounded-[12px] border border-[#5e5e5e] bg-[#0a0a0a] px-3.5 text-[14px] font-semibold text-[#ffffff] hover:bg-[#121212] ${
+                        onViewOnMapMobile ? 'shrink-0' : 'flex-1'
+                      }`}
+                    >
+                      <span>{isMobileOpen ? 'Ocultar pasos' : 'Ver pasos'}</span>
+                      {isMobileOpen ? (
+                        <CaretUp
+                          className="h-4 w-4 shrink-0"
+                          weight="bold"
+                          aria-hidden="true"
+                        />
+                      ) : (
+                        <CaretDown
+                          className="h-4 w-4 shrink-0"
+                          weight="bold"
+                          aria-hidden="true"
+                        />
+                      )}
+                    </button>
 
                     {onShareRoute && (
                       <button
                         type="button"
                         onClick={() => onShareRoute(route)}
-                        className="salta-press inline-flex min-h-[48px] min-w-[48px] w-full items-center justify-center gap-2 rounded-[12px] border border-[#5e5e5e] bg-[#0a0a0a] px-4 text-[14px] font-semibold text-[#ffffff] hover:bg-[#121212]"
+                        aria-label="Compartir recorrido"
+                        title="Compartir recorrido"
+                        className="salta-press inline-flex h-12 w-12 min-h-[48px] min-w-[48px] shrink-0 items-center justify-center rounded-[12px] border border-[#5e5e5e] bg-[#0a0a0a] text-[#ffffff] hover:bg-[#121212]"
                       >
                         <ShareNetwork
-                          className="h-4 w-4 shrink-0"
+                          className="h-[18px] w-[18px] shrink-0"
                           weight="regular"
                           aria-hidden="true"
                         />
-                        <span>Compartir</span>
                       </button>
                     )}
                   </div>
@@ -1447,6 +1682,7 @@ export function RoutePlannerPanel({
                       expandedStopsMap={expandedStopsMap}
                       onToggleStops={handleToggleStops}
                       onShareRoute={onShareRoute}
+                      onFocusStopOnMap={onFocusStopOnMap}
                       onViewOnMapMobile={onViewOnMapMobile}
                     />
                   </div>

@@ -149,6 +149,15 @@ export interface ToastState {
   onUndo?: () => void;
 }
 
+export interface FocusedMapPoint {
+  id: string;
+  lat: number;
+  lng: number;
+  label: string;
+  subtitle?: string;
+  accentColor?: string;
+}
+
 export const CATEGORY_META: Record<
   CategoryId,
   {

@@ -397,7 +397,7 @@ export class SaltaVectorLabelsLayer extends L.Layer {
               ? 14
               : 13
             : 12;
-      ctx.font = `700 ${fontSize}px "Bricolage Grotesque", system-ui, sans-serif`;
+      ctx.font = `700 ${fontSize}px "Bricolage Grotesque Variable", system-ui, sans-serif`;
       const tw = ctx.measureText(item.name).width;
       const box: Box = {
         x1: item.x - tw / 2,

@@ -359,7 +359,12 @@ function makeRoute(
     totalWalkMeters,
     transfers,
     busStopCount,
-    badgeLabel: transfers === 0 ? 'Directa' : `${transfers} transbordo`,
+    badgeLabel:
+      transfers === 0
+        ? 'Directo'
+        : transfers === 1
+          ? '1 transbordo'
+          : `${transfers} transbordos`,
     summaryLine: busCodes.join(' → '),
     legs,
     usesBaseData,
@@ -634,13 +639,18 @@ export function computeRoutes(
     const bestMin = Math.min(...finalRoutes.map((r) => r.totalMinutes));
     const minWalk = Math.min(...finalRoutes.map((r) => r.totalWalkMeters));
     return finalRoutes.map((route, idx) => {
-      let badgeLabel = route.transfers === 0 ? 'Directa' : '1 transbordo';
+      let badgeLabel =
+        route.transfers === 0
+          ? 'Directo'
+          : route.transfers === 1
+            ? '1 transbordo'
+            : `${route.transfers} transbordos`;
       if (idx === 0 && priority === 'fastest' && route.totalMinutes === bestMin) {
-        badgeLabel = route.transfers === 0 ? 'Más rápida · Directa' : 'Más rápida';
+        badgeLabel = route.transfers === 0 ? 'Más rápida · Directo' : 'Más rápida';
       } else if (idx === 0 && priority === 'least_walk' && route.totalWalkMeters === minWalk) {
         badgeLabel = 'Menos caminata';
       } else if (idx === 0 && priority === 'direct' && route.transfers === 0) {
-        badgeLabel = 'Recomendada · Directa';
+        badgeLabel = 'Recomendado · Directo';
       }
       return { ...route, badgeLabel };
     });

@@ -29,9 +29,9 @@
 | `--gps-ink` | `#96D5FF` | Estado GPS activo sobre `#0A0A0A` | `12.50:1 AAA` | `-76.5` |
 
 ## 3. Tipografía Autoalojada (Zero-CLS) & Iconografía
-- **Display:** `Bricolage Grotesque Variable` (`@fontsource-variable/bricolage-grotesque`)
-- **UI / Cuerpo:** `Geist Variable` (`@fontsource-variable/geist`)
-- **Tabular / Mono:** `JetBrains Mono Variable` (`@fontsource-variable/jetbrains-mono`)
+- **Display:** `Bricolage Grotesque Variable` (`@fontsource-variable/bricolage-grotesque`, subconjunto `latin` / `latin-ext`)
+- **UI / Cuerpo:** `Figtree` (`src/assets/fonts/figtree/latin.woff2` OFL + fallback métrico `Figtree Fallback`)
+- **Código / Coordenadas / Versiones:** `JetBrains Mono Variable` (`@fontsource-variable/jetbrains-mono`, subconjunto `latin` / `latin-ext`)
 - **Íconos:** `@phosphor-icons/react` (`regular` base, `bold` activo/badge) — `lucide-react` eliminado.
 
 ## 4. Componentes e Interacción (Playbook Maestro 2026)

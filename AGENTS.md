@@ -6,7 +6,7 @@
 
 ## Stack y arquitectura
 - **Frontend:** React 19 + Vite 6 + TypeScript + Tailwind CSS v4.
-- **Tipografía:** 100 % autoalojada (`@fontsource-variable/bricolage-grotesque`, `@fontsource-variable/geist`, `@fontsource-variable/jetbrains-mono`).
+- **Tipografía:** 100 % autoalojada (`@fontsource-variable/bricolage-grotesque` latin/latin-ext, `Figtree` OFL local en `src/assets/fonts/figtree/`, `@fontsource-variable/jetbrains-mono` latin/latin-ext).
 - **Iconografía:** `@phosphor-icons/react` (familia única; no mezclar librerías).
 - **Mapa:** Leaflet + motor vectorial nativo Canvas HiDPI sobre 1.001 baldosas `.mvt` locales (`public/map-tiles/`).
 - **Despliegue:** GitHub Pages gratuito con HTTPS (`https://benjamejiacaballe-dot.github.io/salta-en-bus/`) vía `.github/workflows/deploy-pages.yml`.

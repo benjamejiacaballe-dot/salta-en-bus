@@ -1,11 +1,8 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AppHeader } from './components/AppHeader';
-import { DataImporterPanel } from './components/DataImporterPanel';
 import { MobileBottomNav } from './components/MobileBottomNav';
 import { RoutePlannerPanel } from './components/RoutePlannerPanel';
-import { SaetaLinesExplorer } from './components/SaetaLinesExplorer';
 import { SaltaToast } from './components/SaltaToast';
-import { SaltaTransitMap } from './components/SaltaTransitMap';
 import { QUICK_TRIP_PRESETS, SALTA_LANDMARKS } from './data/saltaLandmarks';
 import {
   EMPTY_DATASET,
@@ -18,6 +15,8 @@ import { computeRoutes } from './engine/routePlanner';
 import {
   buildFavoriteId,
   loadFavoriteTrips,
+  loadRecentPlaces,
+  recordRecentPlace,
   saveFavoriteTrips,
 } from './services/favoritesStore';
 import { findNearestOfflinePlace, reverseGeocodeSalta } from './services/geocoder';
@@ -26,6 +25,7 @@ import type {
   BusBranch,
   ComputedRoute,
   FavoriteTrip,
+  FocusedMapPoint,
   GeoLocateTarget,
   GeoNotice,
   MapPickTarget,
@@ -38,6 +38,17 @@ import type {
   WorkspaceTab,
 } from './types/transit';
 
+const loadLinesExplorer = () =>
+  import('./components/SaetaLinesExplorer').then((m) => ({ default: m.SaetaLinesExplorer }));
+const loadDataImporter = () =>
+  import('./components/DataImporterPanel').then((m) => ({ default: m.DataImporterPanel }));
+const loadTransitMap = () =>
+  import('./components/SaltaTransitMap').then((m) => ({ default: m.SaltaTransitMap }));
+
+const SaetaLinesExplorer = lazy(loadLinesExplorer);
+const DataImporterPanel = lazy(loadDataImporter);
+const SaltaTransitMap = lazy(loadTransitMap);
+
 function landmarkToPlace(id: string): NamedPlace | null {
   const lm = SALTA_LANDMARKS.find((item) => item.id === id);
   if (!lm) return null;
@@ -48,6 +59,15 @@ function landmarkToPlace(id: string): NamedPlace | null {
     lat: lm.lat,
     lng: lm.lng,
   };
+}
+
+function buildShareUrl(origin: NamedPlace | null, destination: NamedPlace | null): string {
+  const base = 'https://benjamejiacaballe-dot.github.io/salta-en-bus/';
+  if (!origin || !destination) return base;
+  const params = new URLSearchParams();
+  params.set('o', origin.id);
+  params.set('d', destination.id);
+  return `${base}?${params.toString()}`;
 }
 
 function buildShareText(
@@ -73,13 +93,22 @@ function buildShareText(
       );
     }
   }
-  lines.push('', 'Calculado en Salta en Bus: https://benjamejiacaballe-dot.github.io/salta-en-bus/');
+  lines.push('', `Ver en Salta en Bus: ${buildShareUrl(origin, destination)}`);
   return lines.join('\n');
+}
+
+function buildBranchShareText(branch: BusBranch): string {
+  const url = `https://benjamejiacaballe-dot.github.io/salta-en-bus/?linea=${encodeURIComponent(branch.code)}`;
+  return [
+    `Salta en Bus — Línea ${branch.code} (${branch.name})`,
+    `${branch.corridorName} · ${branch.stops.length} paradas · Cada ~${branch.headwayMin} min`,
+    `Ver recorrido y paradas: ${url}`,
+  ].join('\n');
 }
 
 function PlannerLoadingSkeleton() {
   return (
-    <div className="space-y-5 py-2" role="status" aria-live="polite">
+    <div className="space-y-5 py-2 salta-skeleton" role="status" aria-live="polite">
       <span className="sr-only">Cargando las 68 líneas oficiales de SAETA…</span>
       <div className="h-8 w-3/4 rounded-[10px] bg-[#121212]" />
       <div className="rounded-[16px] border border-[#262626] bg-[#0a0a0a] p-4 space-y-3">
@@ -98,6 +127,21 @@ function PlannerLoadingSkeleton() {
   );
 }
 
+function MapLoadingSkeleton() {
+  return (
+    <div
+      className="w-full h-full bg-[#000000] flex items-center justify-center p-6"
+      role="status"
+      aria-live="polite"
+    >
+      <div className="salta-skeleton flex flex-col items-center gap-3 text-center">
+        <div className="w-12 h-12 rounded-full border border-[#5e5e5e] bg-[#0a0a0a]" />
+        <span className="text-[14px] font-medium text-[#c8d0cd]">Cargando mapa de Salta…</span>
+      </div>
+    </div>
+  );
+}
+
 export default function App() {
   const [officialDataset, setOfficialDataset] = useState<SaetaNetworkDataset>(EMPTY_DATASET);
   const [dataset, setDataset] = useState<SaetaNetworkDataset>(EMPTY_DATASET);
@@ -105,13 +149,27 @@ export default function App() {
   const [activeTab, setActiveTab] = useState<WorkspaceTab>('plan');
   const [mobileView, setMobileView] = useState<MobileView>('plan');
 
-  // Preload a real Salta route immediately (Ciudad del Milagro -> Plaza 9 de Julio)
-  const [origin, setOrigin] = useState<NamedPlace | null>(() =>
-    landmarkToPlace('ciudad-del-milagro')
-  );
-  const [destination, setDestination] = useState<NamedPlace | null>(() =>
-    landmarkToPlace('plaza-9-de-julio')
-  );
+  // Preload from shareable query params (?o=&d=) or default real Salta route
+  const [origin, setOrigin] = useState<NamedPlace | null>(() => {
+    if (typeof window !== 'undefined') {
+      const o = new URLSearchParams(window.location.search).get('o');
+      if (o) {
+        const place = landmarkToPlace(o);
+        if (place) return place;
+      }
+    }
+    return landmarkToPlace('ciudad-del-milagro');
+  });
+  const [destination, setDestination] = useState<NamedPlace | null>(() => {
+    if (typeof window !== 'undefined') {
+      const d = new URLSearchParams(window.location.search).get('d');
+      if (d) {
+        const place = landmarkToPlace(d);
+        if (place) return place;
+      }
+    }
+    return landmarkToPlace('plaza-9-de-julio');
+  });
   const [priority, setPriority] = useState<RoutePriority>('fastest');
   const [selectedRouteId, setSelectedRouteId] = useState<string | null>(null);
   const [selectedBranchId, setSelectedBranchId] = useState<string | null>(null);
@@ -120,11 +178,17 @@ export default function App() {
   const [geoLoadingTarget, setGeoLoadingTarget] = useState<GeoLocateTarget | null>(null);
   const [geoNotice, setGeoNotice] = useState<GeoNotice | null>(null);
   const [favorites, setFavorites] = useState<FavoriteTrip[]>(() => loadFavoriteTrips());
+  const [recentPlaces, setRecentPlaces] = useState<NamedPlace[]>(() => loadRecentPlaces());
+  const [focusedStop, setFocusedStop] = useState<FocusedMapPoint | null>(null);
   const [toast, setToast] = useState<ToastState | null>(null);
   const toastSeqRef = useRef(1);
   const [isSplitView, setIsSplitView] = useState<boolean>(() =>
     typeof window !== 'undefined' ? window.innerWidth >= 768 : true
   );
+
+  const rememberPlace = useCallback((place: NamedPlace) => {
+    setRecentPlaces(recordRecentPlace(place));
+  }, []);
 
   const showToast = useCallback(
     (message: string, undo?: { label?: string; onUndo: () => void }) => {
@@ -151,6 +215,18 @@ export default function App() {
         setOfficialDataset(official);
         setDataset(merged);
         setIsLoadingNetwork(false);
+
+        if (typeof window !== 'undefined') {
+          const lineParam = new URLSearchParams(window.location.search).get('linea');
+          if (lineParam) {
+            const found = merged.branches.find((b) => b.id === lineParam || b.code.toLowerCase() === lineParam.toLowerCase());
+            if (found) {
+              setSelectedBranchId(found.id);
+              setActiveTab('lines');
+              setMobileView('lines');
+            }
+          }
+        }
       })
       .catch(() => {
         if (!active) return;
@@ -167,6 +243,34 @@ export default function App() {
     setIsSplitView(mq.matches);
     mq.addEventListener('change', onChange);
     return () => mq.removeEventListener('change', onChange);
+  }, []);
+
+  // Preload the map chunk on desktop split-view so there is no blank wait
+  useEffect(() => {
+    if (isSplitView) {
+      void loadTransitMap();
+    }
+  }, [isSplitView]);
+
+  // Keyboard shortcut: press "/" outside inputs to focus the active search box
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== '/' || event.ctrlKey || event.metaKey || event.altKey) return;
+      const target = event.target as HTMLElement | null;
+      const tag = target?.tagName;
+      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || target?.isContentEditable) {
+        return;
+      }
+      const searchInput = document.querySelector<HTMLInputElement>(
+        '#contenido-principal input[type="search"], #contenido-principal input[type="text"]'
+      );
+      if (searchInput) {
+        event.preventDefault();
+        searchInput.focus();
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
   }, []);
 
   const routes = useMemo(() => {
@@ -220,6 +324,7 @@ export default function App() {
   const handleTabChange = useCallback((tab: WorkspaceTab) => {
     setActiveTab(tab);
     setMobileView(tab);
+    setFocusedStop(null);
     if (tab !== 'lines') {
       setSelectedBranchId(null);
     }
@@ -232,6 +337,7 @@ export default function App() {
     setMobileView(view);
     if (view !== 'map') {
       setActiveTab(view);
+      setFocusedStop(null);
       if (view !== 'lines') {
         setSelectedBranchId(null);
       }
@@ -247,6 +353,7 @@ export default function App() {
     setOrigin(prevDestination);
     setDestination(prevOrigin);
     setSelectedBranchId(null);
+    setFocusedStop(null);
     if (prevOrigin || prevDestination) {
       showToast('Origen y destino invertidos', {
         onUndo: () => {
@@ -297,6 +404,7 @@ export default function App() {
     setOrigin(fav.origin);
     setDestination(fav.destination);
     setSelectedBranchId(null);
+    setFocusedStop(null);
     setGeoNotice(null);
     setActiveTab('plan');
     setMobileView('plan');
@@ -347,6 +455,43 @@ export default function App() {
     [origin, destination, showToast]
   );
 
+  const handleShareBranch = useCallback(
+    async (branch: BusBranch) => {
+      const text = buildBranchShareText(branch);
+      try {
+        if (typeof navigator !== 'undefined' && typeof navigator.share === 'function') {
+          await navigator.share({
+            title: `Salta en Bus — Línea ${branch.code}`,
+            text,
+          });
+          showToast(`Línea ${branch.code} compartida`);
+          return;
+        }
+      } catch (err) {
+        if (err instanceof DOMException && err.name === 'AbortError') {
+          return;
+        }
+      }
+      try {
+        await navigator.clipboard.writeText(text);
+        showToast(`Enlace de la línea ${branch.code} copiado`);
+      } catch {
+        showToast('No pudimos copiar el enlace automáticamente');
+      }
+    },
+    [showToast]
+  );
+
+  const handleFocusStopOnMap = useCallback(
+    (point: FocusedMapPoint) => {
+      setFocusedStop(point);
+      if (!isSplitView) {
+        setMobileView('map');
+      }
+    },
+    [isSplitView]
+  );
+
   const handleApplyPreset = useCallback((presetId: string) => {
     const preset = QUICK_TRIP_PRESETS.find((p) => p.id === presetId);
     if (!preset) return;
@@ -356,6 +501,7 @@ export default function App() {
       setOrigin(orig);
       setDestination(dest);
       setSelectedBranchId(null);
+      setFocusedStop(null);
       setGeoNotice(null);
       setActiveTab('plan');
       setMobileView('plan');
@@ -364,28 +510,40 @@ export default function App() {
 
   const handleSelectBranch = useCallback((branch: BusBranch) => {
     setSelectedBranchId(branch.id);
+    setFocusedStop(null);
   }, []);
 
-  const handleSetOriginFromStop = useCallback((place: NamedPlace) => {
-    setOrigin(place);
-    setSelectedBranchId(null);
-    setGeoNotice(null);
-    setActiveTab('plan');
-    setMobileView('plan');
-  }, []);
+  const handleSetOriginFromStop = useCallback(
+    (place: NamedPlace) => {
+      setOrigin(place);
+      rememberPlace(place);
+      setSelectedBranchId(null);
+      setFocusedStop(null);
+      setGeoNotice(null);
+      setActiveTab('plan');
+      setMobileView('plan');
+    },
+    [rememberPlace]
+  );
 
-  const handleSetDestinationFromStop = useCallback((place: NamedPlace) => {
-    setDestination(place);
-    setSelectedBranchId(null);
-    setGeoNotice(null);
-    setActiveTab('plan');
-    setMobileView('plan');
-  }, []);
+  const handleSetDestinationFromStop = useCallback(
+    (place: NamedPlace) => {
+      setDestination(place);
+      rememberPlace(place);
+      setSelectedBranchId(null);
+      setFocusedStop(null);
+      setGeoNotice(null);
+      setActiveTab('plan');
+      setMobileView('plan');
+    },
+    [rememberPlace]
+  );
 
   const handleStartMapPick = useCallback((target: MapPickTarget) => {
     setMapPickTarget(target);
     if (target) {
       setSelectedBranchId(null);
+      setFocusedStop(null);
       setGeoNotice(null);
       setMobileView('map');
     }
@@ -404,6 +562,9 @@ export default function App() {
         } else {
           setDestination((prev) => (prev?.id === point.id ? updated : prev));
         }
+        if (!keepLabel) {
+          rememberPlace(updated);
+        }
       };
 
       const controller = new AbortController();
@@ -418,7 +579,7 @@ export default function App() {
           applyResolved(findNearestOfflinePlace(point.lat, point.lng));
         });
     },
-    []
+    [rememberPlace]
   );
 
   const handleMapPick = useCallback(
@@ -430,6 +591,7 @@ export default function App() {
         setDestination(point);
       }
       setMapPickTarget(null);
+      setFocusedStop(null);
       setGeoNotice(null);
       setActiveTab('plan');
       setMobileView('plan');
@@ -474,6 +636,7 @@ export default function App() {
             setDestination(gpsPlace);
           }
           setSelectedBranchId(null);
+          setFocusedStop(null);
           setMapPickTarget(null);
           setActiveTab('plan');
           setMobileView('plan');
@@ -485,11 +648,14 @@ export default function App() {
             ? err.message
             : 'No pudimos obtener tu ubicación actual. Intentá nuevamente o marcalo en el mapa.';
         setGeoNotice({ kind: 'error', message });
+        if (target === 'locate') {
+          showToast(message);
+        }
       } finally {
         setGeoLoadingTarget(null);
       }
     },
-    [resolvePlaceAddress]
+    [resolvePlaceAddress, showToast]
   );
 
   const handleApplyImport = useCallback(
@@ -541,6 +707,8 @@ export default function App() {
 
       <main className="flex-1 min-h-0 flex flex-col md:grid md:grid-cols-[400px_minmax(0,1fr)] xl:grid-cols-[480px_minmax(0,1fr)] overflow-hidden bg-[#000000]">
         <section
+          id="contenido-principal"
+          tabIndex={-1}
           aria-label={
             activeTab === 'plan'
               ? 'Calculador de viaje'
@@ -557,13 +725,13 @@ export default function App() {
           }
           className={`${
             mobileView === 'map' ? 'hidden md:block' : 'block'
-          } w-full bg-[#000000] md:border-r md:border-[#262626] flex-1 min-h-0 h-full overflow-y-auto panel-scroll`}
+          } w-full bg-[#000000] md:border-r md:border-[#262626] flex-1 min-h-0 h-full overflow-y-auto panel-scroll outline-none`}
         >
           <div className="px-4 py-4 md:px-5 md:py-5 xl:px-6 xl:py-6">
             {isLoadingNetwork ? (
               <PlannerLoadingSkeleton />
             ) : (
-              <>
+              <div key={activeTab} className="salta-view-enter">
                 {activeTab === 'plan' && (
                   <RoutePlannerPanel
                     origin={origin}
@@ -577,14 +745,20 @@ export default function App() {
                     geoNotice={geoNotice}
                     favorites={favorites}
                     isCurrentFavorite={isCurrentFavorite}
+                    recentPlaces={recentPlaces}
+                    onFocusStopOnMap={handleFocusStopOnMap}
                     onOriginChange={(place) => {
                       setOrigin(place);
+                      rememberPlace(place);
                       setSelectedBranchId(null);
+                      setFocusedStop(null);
                       setGeoNotice(null);
                     }}
                     onDestinationChange={(place) => {
                       setDestination(place);
+                      rememberPlace(place);
                       setSelectedBranchId(null);
+                      setFocusedStop(null);
                       setGeoNotice(null);
                     }}
                     onSwap={handleSwap}
@@ -592,6 +766,7 @@ export default function App() {
                     onSelectRoute={(routeId) => {
                       setSelectedRouteId(routeId);
                       setSelectedBranchId(null);
+                      setFocusedStop(null);
                     }}
                     onApplyPreset={handleApplyPreset}
                     onStartMapPick={handleStartMapPick}
@@ -611,27 +786,43 @@ export default function App() {
                 )}
 
                 {activeTab === 'lines' && (
-                  <SaetaLinesExplorer
-                    branches={dataset.branches}
-                    selectedBranchId={selectedBranchId}
-                    onSelectBranch={handleSelectBranch}
-                    onClearBranch={() => setSelectedBranchId(null)}
-                    onSetOriginFromStop={handleSetOriginFromStop}
-                    onSetDestinationFromStop={handleSetDestinationFromStop}
-                    onViewBranchOnMapMobile={() => setMobileView('map')}
-                  />
+                  <Suspense fallback={<PlannerLoadingSkeleton />}>
+                    <SaetaLinesExplorer
+                      branches={dataset.branches}
+                      selectedBranchId={selectedBranchId}
+                      userLocation={userLocation}
+                      isLocatingUser={geoLoadingTarget === 'locate'}
+                      onLocateUser={() => {
+                        void handleUseCurrentLocation('locate');
+                      }}
+                      onFocusStopOnMap={handleFocusStopOnMap}
+                      onShareBranch={(branch) => {
+                        void handleShareBranch(branch);
+                      }}
+                      onSelectBranch={handleSelectBranch}
+                      onClearBranch={() => {
+                        setSelectedBranchId(null);
+                        setFocusedStop(null);
+                      }}
+                      onSetOriginFromStop={handleSetOriginFromStop}
+                      onSetDestinationFromStop={handleSetDestinationFromStop}
+                      onViewBranchOnMapMobile={() => setMobileView('map')}
+                    />
+                  </Suspense>
                 )}
 
                 {activeTab === 'import' && (
-                  <DataImporterPanel
-                    dataset={dataset}
-                    onApplyImport={handleApplyImport}
-                    onResetToBase={handleResetToBase}
-                    onNotify={(message) => showToast(message)}
-                    onResetWithUndo={handleResetWithUndo}
-                  />
+                  <Suspense fallback={<PlannerLoadingSkeleton />}>
+                    <DataImporterPanel
+                      dataset={dataset}
+                      onApplyImport={handleApplyImport}
+                      onResetToBase={handleResetToBase}
+                      onNotify={(message) => showToast(message)}
+                      onResetWithUndo={handleResetWithUndo}
+                    />
+                  </Suspense>
                 )}
-              </>
+              </div>
             )}
           </div>
         </section>
@@ -645,22 +836,27 @@ export default function App() {
               : 'hidden md:flex md:flex-col md:h-full md:relative'
           } w-full min-w-0 min-h-[320px] bg-[#000000]`}
         >
-          <SaltaTransitMap
-            origin={origin}
-            destination={destination}
-            selectedRoute={selectedBranch ? null : selectedRoute}
-            selectedBranch={selectedBranch}
-            mapPickTarget={mapPickTarget}
-            userLocation={userLocation}
-            isLocatingUser={geoLoadingTarget === 'locate'}
-            onLocateUser={() => {
-              void handleUseCurrentLocation('locate');
-            }}
-            onMapPick={handleMapPick}
-            onCancelMapPick={() => setMapPickTarget(null)}
-            isVisible={mapVisible}
-            onBackToDetailsMobile={() => setMobileView(selectedBranch ? 'lines' : 'plan')}
-          />
+          {mapVisible ? (
+            <Suspense fallback={<MapLoadingSkeleton />}>
+              <SaltaTransitMap
+                origin={origin}
+                destination={destination}
+                selectedRoute={selectedBranch ? null : selectedRoute}
+                selectedBranch={selectedBranch}
+                focusedStop={focusedStop}
+                mapPickTarget={mapPickTarget}
+                userLocation={userLocation}
+                isLocatingUser={geoLoadingTarget === 'locate'}
+                onLocateUser={() => {
+                  void handleUseCurrentLocation('locate');
+                }}
+                onMapPick={handleMapPick}
+                onCancelMapPick={() => setMapPickTarget(null)}
+                isVisible={mapVisible}
+                onBackToDetailsMobile={() => setMobileView(selectedBranch ? 'lines' : 'plan')}
+              />
+            </Suspense>
+          ) : null}
         </section>
       </main>
 

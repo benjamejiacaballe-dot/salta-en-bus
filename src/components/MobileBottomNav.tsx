@@ -38,14 +38,20 @@ export function MobileBottomNav({ activeView, onChangeView }: MobileBottomNavPro
               type="button"
               onClick={() => onChangeView(id)}
               aria-current={isActive ? 'page' : undefined}
-              className={`salta-press min-h-[56px] min-w-[48px] w-full h-full px-1 flex flex-col items-center justify-center gap-1 text-[12px] font-semibold leading-none whitespace-nowrap cursor-pointer ${
+              className={`salta-press relative min-h-[56px] min-w-[48px] w-full h-full px-1 flex flex-col items-center justify-center gap-1 text-[12px] font-semibold leading-none whitespace-nowrap cursor-pointer ${
                 isActive
                   ? 'text-[#ffbeb9]'
                   : 'text-[#c8d0cd] hover:text-[#ffffff] hover:bg-[#0a0a0a]'
               }`}
             >
+              {isActive && (
+                <span
+                  aria-hidden="true"
+                  className="absolute top-0 left-1/2 -translate-x-1/2 h-[2px] w-8 rounded-b-full bg-[#ffbeb9]"
+                />
+              )}
               <span
-                className={`inline-flex items-center justify-center w-14 h-8 rounded-full transition-colors ${
+                className={`inline-flex items-center justify-center w-14 h-8 rounded-full motion-safe:transition-colors motion-safe:duration-150 ${
                   isActive ? 'bg-[#220807] text-[#ffbeb9]' : 'bg-transparent text-current'
                 }`}
               >

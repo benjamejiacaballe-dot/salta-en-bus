@@ -17,6 +17,7 @@ export interface SaltaBottomSheetProps {
   fullDetailsLabel?: string;
   initialSnap?: SheetSnapPoint;
   resetKey?: string;
+  onSnapChange?: (snap: SheetSnapPoint) => void;
 }
 
 const SNAP_HEIGHT_CLASS: Record<SheetSnapPoint, string> = {
@@ -34,11 +35,15 @@ export function SaltaBottomSheet({
   fullDetailsLabel = 'Ver pasos',
   initialSnap = 'collapsed',
   resetKey,
+  onSnapChange,
 }: SaltaBottomSheetProps) {
   const [snap, setSnap] = useState<SheetSnapPoint>(initialSnap);
   const [dismissed, setDismissed] = useState(false);
+  const [dragOffset, setDragOffset] = useState(0);
+  const [isDragging, setIsDragging] = useState(false);
   const touchStartY = useRef<number | null>(null);
   const sheetRef = useRef<HTMLDivElement>(null);
+  const toggleBtnRef = useRef<HTMLButtonElement>(null);
 
   useEffect(() => {
     setSnap(initialSnap);
@@ -46,10 +51,17 @@ export function SaltaBottomSheet({
   }, [resetKey, initialSnap]);
 
   useEffect(() => {
+    onSnapChange?.(dismissed ? 'collapsed' : snap);
+  }, [snap, dismissed, onSnapChange]);
+
+  useEffect(() => {
     if (dismissed || snap === 'collapsed') return;
     function handleKeyDown(event: KeyboardEvent) {
       if (event.key === 'Escape') {
         setSnap('collapsed');
+        window.requestAnimationFrame(() => {
+          toggleBtnRef.current?.focus();
+        });
       }
     }
     window.addEventListener('keydown', handleKeyDown);
@@ -66,9 +78,24 @@ export function SaltaBottomSheet({
 
   function handlePointerDown(clientY: number) {
     touchStartY.current = clientY;
+    setDragOffset(0);
+    setIsDragging(true);
+  }
+
+  function handlePointerMove(clientY: number) {
+    if (touchStartY.current === null) return;
+    const prefersReducedMotion =
+      typeof window !== 'undefined' &&
+      window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    if (prefersReducedMotion) return;
+    const raw = clientY - touchStartY.current;
+    const clamped = Math.max(-120, Math.min(140, raw));
+    setDragOffset(clamped);
   }
 
   function handlePointerEnd(clientY: number) {
+    setIsDragging(false);
+    setDragOffset(0);
     if (touchStartY.current === null) return;
     const delta = touchStartY.current - clientY;
     touchStartY.current = null;
@@ -78,6 +105,12 @@ export function SaltaBottomSheet({
     } else {
       setSnap((prev) => (prev === 'expanded' ? 'half' : 'collapsed'));
     }
+  }
+
+  function handlePointerCancel() {
+    touchStartY.current = null;
+    setIsDragging(false);
+    setDragOffset(0);
   }
 
   if (dismissed) {
@@ -105,13 +138,27 @@ export function SaltaBottomSheet({
       ref={sheetRef}
       role="region"
       aria-label="Resumen del recorrido en mapa"
-      className={`md:hidden ${isOpen ? 'bg-[#000000]' : 'salta-glass'} salta-sheet-transition absolute inset-x-0 bottom-0 z-[1050] border-t border-[#5e5e5e] rounded-t-[20px] shadow-[0_-12px_36px_rgba(0,0,0,0.88)] flex flex-col overflow-hidden ${SNAP_HEIGHT_CLASS[snap]}`}
+      style={
+        dragOffset !== 0
+          ? { transform: `translate3d(0, ${dragOffset}px, 0)` }
+          : undefined
+      }
+      className={`md:hidden ${isOpen ? 'bg-[#000000]' : 'salta-glass'} ${isDragging ? '' : 'salta-sheet-transition '}absolute inset-x-0 bottom-0 z-[1050] border-t border-[#5e5e5e] rounded-t-[20px] shadow-[0_-12px_36px_rgba(0,0,0,0.88)] flex flex-col overflow-hidden ${SNAP_HEIGHT_CLASS[snap]}`}
     >
       {/* Drag handle zone with optional touch swipe (1-tap buttons always provided per WCAG 2.5.1/2.5.7) */}
       <div
         className="shrink-0 px-3 pt-1.5 pb-1 flex flex-col gap-1"
-        onTouchStart={(e) => handlePointerDown(e.touches[0].clientY)}
-        onTouchEnd={(e) => handlePointerEnd(e.changedTouches[0].clientY)}
+        onTouchStart={(e) => {
+          if (e.touches[0]) handlePointerDown(e.touches[0].clientY);
+        }}
+        onTouchMove={(e) => {
+          if (e.touches[0]) handlePointerMove(e.touches[0].clientY);
+        }}
+        onTouchEnd={(e) => {
+          if (e.changedTouches[0]) handlePointerEnd(e.changedTouches[0].clientY);
+          else handlePointerCancel();
+        }}
+        onTouchCancel={handlePointerCancel}
       >
         <div className="flex justify-center" aria-hidden="true">
           <span className="w-10 h-1 rounded-full bg-[#666666]" />
@@ -119,6 +166,7 @@ export function SaltaBottomSheet({
 
         <div className="flex items-center gap-2 min-w-0">
           <button
+            ref={toggleBtnRef}
             type="button"
             onClick={handleCycleExpand}
             aria-expanded={isOpen}

@@ -38,6 +38,9 @@ export function AppHeader({
 
   return (
     <header className="h-16 bg-[#000000] border-b border-[#262626] px-4 lg:px-6 flex items-center justify-between gap-4 shrink-0">
+      <a href="#contenido-principal" className="salta-skip-link">
+        Saltar al contenido
+      </a>
       <div className="flex items-center gap-2.5 lg:gap-3 min-w-0 shrink-0">
         <span
           className="w-9 h-9 rounded-[10px] bg-[#c42b23] inline-flex items-center justify-center shrink-0"
@@ -98,7 +101,7 @@ export function AppHeader({
       </nav>
 
       <div
-        className="hidden lg:inline-flex items-center gap-1.5 text-[12px] font-tabular text-[#c8d0cd] bg-[#121212] border border-[#262626] px-3.5 py-1.5 rounded-full whitespace-nowrap shrink-0"
+        className="hidden lg:inline-flex items-center gap-1.5 text-[12px] leading-[1.2] font-tabular text-[#c8d0cd] bg-[#121212] border border-[#262626] px-3.5 py-1.5 rounded-full whitespace-nowrap shrink-0"
         aria-label={
           customLabel
             ? `${totalBranches} ${officialLabel}, ${customBranchesCount} ${customBranchesCount === 1 ? 'propio' : 'propios'}`

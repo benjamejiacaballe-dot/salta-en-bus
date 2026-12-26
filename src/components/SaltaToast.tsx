@@ -47,6 +47,7 @@ export function SaltaToast({ toast, onDismiss }: SaltaToastProps) {
         <button
           type="button"
           onClick={() => {
+            setPaused(false);
             toast.onUndo?.();
             onDismiss();
           }}
@@ -59,7 +60,10 @@ export function SaltaToast({ toast, onDismiss }: SaltaToastProps) {
 
       <button
         type="button"
-        onClick={onDismiss}
+        onClick={() => {
+          setPaused(false);
+          onDismiss();
+        }}
         aria-label="Cerrar notificación"
         className="salta-press min-h-[48px] min-w-[48px] -mr-1.5 rounded-[10px] inline-flex items-center justify-center text-[#c8d0cd] hover:text-[#ffffff] hover:bg-[#161616] shrink-0 cursor-pointer"
       >

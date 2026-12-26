@@ -19,6 +19,9 @@ export default defineConfig({
           ) {
             return 'map-vendor';
           }
+          if (id.includes('src/data/saltaStreetIndex')) {
+            return 'geo-data';
+          }
           return undefined;
         },
       },

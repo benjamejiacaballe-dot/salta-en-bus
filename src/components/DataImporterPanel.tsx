@@ -189,6 +189,15 @@ export function DataImporterPanel({
     setFeedback('Se restauró la red oficial SAETA.');
   }
 
+  function handleExportNetwork(): void {
+    triggerFileDownload(
+      'salta-en-bus-red.json',
+      JSON.stringify(dataset, null, 2),
+      'application/json;charset=utf-8'
+    );
+    onNotify?.('Red exportada en JSON');
+  }
+
   const visibleWarnings = parseResult?.warnings.slice(0, 6) ?? [];
   const hiddenWarningsCount = Math.max(0, (parseResult?.warnings.length ?? 0) - visibleWarnings.length);
   const errorText = readError ?? parseResult?.error ?? null;
@@ -203,9 +212,9 @@ export function DataImporterPanel({
           Cargar rutas y paradas
         </h2>
         <p className="text-[15px] leading-relaxed text-[#c8d0cd]">
-          Subí tus recorridos reales de SAETA en <span className="font-tabular text-[#ffffff]">.json</span>,{' '}
-          <span className="font-tabular text-[#ffffff]">.geojson</span> o{' '}
-          <span className="font-tabular text-[#ffffff]">.csv</span> para las 3 categorías activas:{' '}
+          Subí tus recorridos reales de SAETA en <span className="font-code text-[#ffffff]">.json</span>,{' '}
+          <span className="font-code text-[#ffffff]">.geojson</span> o{' '}
+          <span className="font-code text-[#ffffff]">.csv</span> para las 3 categorías activas:{' '}
           <span className="font-semibold text-[#ffffff]">Urbano</span>,{' '}
           <span className="font-semibold text-[#ffffff]">Metropolitano</span> y{' '}
           <span className="font-semibold text-[#ffffff]">Troncales</span>. Cualquier otra categoría se descarta automáticamente.
@@ -218,26 +227,29 @@ export function DataImporterPanel({
           aria-label="Resumen de la red actual"
         >
           <div className="pr-3">
-            <p className="font-tabular text-[24px] font-bold leading-none text-[#ffffff]">
+            <p className="font-display font-bold tabular-nums text-[24px] leading-none text-[#ffffff]">
               {totalCount}
             </p>
             <p className="text-[13px] text-[#c8d0cd] mt-1.5">Ramales activos</p>
           </div>
           <div className="px-3">
-            <p className="font-tabular text-[24px] font-bold leading-none text-[#7be6cd]">
+            <p className="font-display font-bold tabular-nums text-[24px] leading-none text-[#7be6cd]">
               {customCount}
             </p>
             <p className="text-[13px] text-[#c8d0cd] mt-1.5">Datos propios</p>
           </div>
           <div className="pl-3">
-            <p className="font-tabular text-[24px] font-bold leading-none text-[#ffffff]">
+            <p className="font-display font-bold tabular-nums text-[24px] leading-none text-[#ffffff]">
               {baseCount}
             </p>
             <p className="text-[13px] text-[#c8d0cd] mt-1.5">Red oficial</p>
           </div>
         </div>
         <p className="text-[12px] text-[#c8d0cd] font-tabular">
-          Versión {dataset.version} · Actualizado {dataset.updatedAt}
+          {customCount > 0 ? 'Red con datos propios' : 'Red oficial'} · Actualizado{' '}
+          {/^\d{4}-\d{2}-\d{2}$/.test(dataset.updatedAt)
+            ? dataset.updatedAt.split('-').reverse().join('/')
+            : dataset.updatedAt}
         </p>
       </div>
 
@@ -405,7 +417,7 @@ export function DataImporterPanel({
             className={`salta-press min-h-[52px] min-w-[48px] w-full px-4 rounded-[12px] text-[15px] font-semibold inline-flex items-center justify-center gap-2 ${
               canApply
                 ? 'bg-[#c42b23] hover:bg-[#a8221b] text-[#ffffff] cursor-pointer'
-                : 'border border-dashed border-[#5e5e5e] bg-[#0a0a0a] text-[#c8d0cd] cursor-not-allowed'
+                : 'border border-[#262626] bg-[#121212] text-[#c8d0cd] cursor-not-allowed'
             }`}
           >
             <CheckCircle
@@ -459,6 +471,15 @@ export function DataImporterPanel({
             <FileCsv size={16} weight="regular" className="w-4 h-4 shrink-0 text-[#c8d0cd]" aria-hidden="true" />
             <span>Plantilla CSV</span>
             <DownloadSimple size={14} weight="regular" className="w-3.5 h-3.5 shrink-0 text-[#c8d0cd]" aria-hidden="true" />
+          </button>
+
+          <button
+            type="button"
+            onClick={handleExportNetwork}
+            className="salta-press col-span-2 min-h-[48px] min-w-[48px] w-full px-4 rounded-[12px] border border-[#5e5e5e] bg-[#0a0a0a] hover:bg-[#161616] text-[#ffffff] text-[13px] font-semibold inline-flex items-center justify-center gap-2 cursor-pointer"
+          >
+            <DownloadSimple size={16} weight="regular" className="w-4 h-4 shrink-0 text-[#c8d0cd]" aria-hidden="true" />
+            <span>Exportar red (.json)</span>
           </button>
         </div>
       </div>

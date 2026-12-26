@@ -1,13 +1,14 @@
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import L from 'leaflet';
+import 'leaflet/dist/leaflet.css';
 import {
   ArrowsLeftRight,
+  ArrowsOutSimple,
   Bus,
   CircleNotch,
   Compass,
   Crosshair,
   Minus,
-  Path,
   PersonSimpleWalk,
   Plus,
   Stack,
@@ -16,6 +17,7 @@ import {
   CATEGORY_META,
   type BusBranch,
   type ComputedRoute,
+  type FocusedMapPoint,
   type MapPickTarget,
   type NamedPlace,
   type UserLocationPoint,
@@ -29,7 +31,8 @@ import {
 } from '../map/mapThemes';
 import { SaltaVectorLabelsLayer } from '../map/SaltaVectorLabelsLayer';
 import { SaltaVectorTileLayer } from '../map/SaltaVectorTileLayer';
-import { SaltaBottomSheet } from './SaltaBottomSheet';
+import { loadMapTheme, saveMapTheme } from '../services/favoritesStore';
+import { SaltaBottomSheet, type SheetSnapPoint } from './SaltaBottomSheet';
 
 export interface SaltaTransitMapProps {
   origin: NamedPlace | null;
@@ -44,6 +47,7 @@ export interface SaltaTransitMapProps {
   userLocation?: UserLocationPoint | null;
   isLocatingUser?: boolean;
   onLocateUser?: () => void;
+  focusedStop?: FocusedMapPoint | null;
 }
 
 const DEFAULT_ZOOM = 13;
@@ -104,7 +108,7 @@ function createPopupElement(options: PopupContentOptions): HTMLElement {
   wrap.style.gap = '4px';
   wrap.style.minWidth = '164px';
   wrap.style.maxWidth = '252px';
-  wrap.style.fontFamily = '"Geist Variable", system-ui, sans-serif';
+  wrap.style.fontFamily = '"Figtree", system-ui, sans-serif';
   wrap.style.color = '#ffffff';
 
   if (options.badge) {
@@ -261,6 +265,49 @@ function createUserLocationIcon(): L.DivIcon {
   });
 }
 
+function createFocusedStopIcon(accent: string): L.DivIcon {
+  const hitArea = document.createElement('div');
+  hitArea.style.width = `${TOUCH_TARGET_PX}px`;
+  hitArea.style.height = `${TOUCH_TARGET_PX}px`;
+  hitArea.style.position = 'relative';
+  hitArea.style.display = 'flex';
+  hitArea.style.alignItems = 'center';
+  hitArea.style.justifyContent = 'center';
+  hitArea.style.background = 'transparent';
+  hitArea.style.cursor = 'pointer';
+
+  const pulseRing = document.createElement('div');
+  pulseRing.className = 'salta-stop-pulse';
+  pulseRing.style.position = 'absolute';
+  pulseRing.style.width = '28px';
+  pulseRing.style.height = '28px';
+  pulseRing.style.borderRadius = '9999px';
+  pulseRing.style.border = `2.5px solid ${accent}`;
+  pulseRing.style.boxSizing = 'border-box';
+  pulseRing.style.pointerEvents = 'none';
+
+  const dot = document.createElement('div');
+  dot.style.position = 'relative';
+  dot.style.width = '14px';
+  dot.style.height = '14px';
+  dot.style.borderRadius = '9999px';
+  dot.style.backgroundColor = accent;
+  dot.style.border = '2.5px solid #ffffff';
+  dot.style.boxSizing = 'border-box';
+  dot.style.boxShadow = '0 0 0 2px #000000';
+
+  hitArea.appendChild(pulseRing);
+  hitArea.appendChild(dot);
+
+  return L.divIcon({
+    className: 'salta-pin',
+    html: hitArea,
+    iconSize: [TOUCH_TARGET_PX, TOUCH_TARGET_PX],
+    iconAnchor: [TOUCH_TARGET_PX / 2, TOUCH_TARGET_PX / 2],
+    popupAnchor: [0, -10],
+  });
+}
+
 function collectLatLngs(points: [number, number][]): L.LatLngExpression[] {
   return points.filter(
     ([lat, lng]) => Number.isFinite(lat) && Number.isFinite(lng)
@@ -402,10 +449,10 @@ function getMobileContextSummary(
         : 'A pie';
     const transfersLabel =
       selectedRoute.transfers === 0
-        ? 'Directa'
+        ? 'Directo'
         : selectedRoute.transfers === 1
-          ? '1 trasb.'
-          : `${selectedRoute.transfers} trasb.`;
+          ? '1 transb.'
+          : `${selectedRoute.transfers} transb.`;
     return `${codes} · ${selectedRoute.totalMinutes} min · ${transfersLabel}`;
   }
   return null;
@@ -431,6 +478,7 @@ export function SaltaTransitMap({
   userLocation = null,
   isLocatingUser = false,
   onLocateUser,
+  focusedStop = null,
 }: SaltaTransitMapProps) {
   const mapContainerRef = useRef<HTMLDivElement | null>(null);
   const mapRef = useRef<L.Map | null>(null);
@@ -439,6 +487,7 @@ export function SaltaTransitMap({
   const routeLayerRef = useRef<L.LayerGroup | null>(null);
   const branchStopsLayerRef = useRef<L.LayerGroup | null>(null);
   const userLocationLayerRef = useRef<L.LayerGroup | null>(null);
+  const focusedStopLayerRef = useRef<L.LayerGroup | null>(null);
 
   const onMapPickRef = useRef(onMapPick);
   const mapPickTargetRef = useRef(mapPickTarget);
@@ -446,8 +495,19 @@ export function SaltaTransitMap({
   const pendingFitRef = useRef<L.LatLngBounds | null>(null);
   const pendingLocateCenterRef = useRef(false);
   const lastFitKeyRef = useRef<string>('');
+  const sheetSnapRef = useRef<SheetSnapPoint>('collapsed');
 
-  const [themeId, setThemeId] = useState<NativeMapThemeId>('streets');
+  const getBottomPaddingPx = useCallback((map: L.Map): number => {
+    if (typeof window === 'undefined' || window.innerWidth >= 768) {
+      return 100;
+    }
+    const h = map.getSize().y;
+    if (sheetSnapRef.current === 'half') return Math.round(h * 0.48) + 16;
+    if (sheetSnapRef.current === 'expanded') return Math.round(h * 0.76) + 16;
+    return 104;
+  }, []);
+
+  const [themeId, setThemeId] = useState<NativeMapThemeId>(() => loadMapTheme());
 
   useEffect(() => {
     onMapPickRef.current = onMapPick;
@@ -493,11 +553,21 @@ export function SaltaTransitMap({
       maxBoundsViscosity: 0.85,
     });
 
-    const tileLayer = new SaltaVectorTileLayer('streets').addTo(map);
-    const labelsLayer = new SaltaVectorLabelsLayer('streets').addTo(map);
+    const routePane = map.createPane('saltaRoutePane');
+    routePane.style.zIndex = '380';
+
+    const labelsPane = map.createPane('saltaLabelsPane');
+    labelsPane.style.zIndex = '450';
+    labelsPane.style.pointerEvents = 'none';
+    labelsPane.setAttribute('aria-hidden', 'true');
+
+    const initialTheme = loadMapTheme();
+    const tileLayer = new SaltaVectorTileLayer(initialTheme).addTo(map);
+    const labelsLayer = new SaltaVectorLabelsLayer(initialTheme).addTo(map);
     const routeGroup = L.layerGroup().addTo(map);
     const branchStopsGroup = L.layerGroup().addTo(map);
     const userLocationGroup = L.layerGroup().addTo(map);
+    const focusedStopGroup = L.layerGroup().addTo(map);
 
     mapRef.current = map;
     tileLayerRef.current = tileLayer;
@@ -505,6 +575,7 @@ export function SaltaTransitMap({
     routeLayerRef.current = routeGroup;
     branchStopsLayerRef.current = branchStopsGroup;
     userLocationLayerRef.current = userLocationGroup;
+    focusedStopLayerRef.current = focusedStopGroup;
 
     map.on('click', (event: L.LeafletMouseEvent) => {
       const target = mapPickTargetRef.current;
@@ -558,6 +629,7 @@ export function SaltaTransitMap({
       routeLayerRef.current = null;
       branchStopsLayerRef.current = null;
       userLocationLayerRef.current = null;
+      focusedStopLayerRef.current = null;
       pendingFitRef.current = null;
       pendingLocateCenterRef.current = false;
       lastFitKeyRef.current = '';
@@ -643,7 +715,7 @@ export function SaltaTransitMap({
       if (pendingFitRef.current && pendingFitRef.current.isValid()) {
         currentMap.fitBounds(pendingFitRef.current, {
           paddingTopLeft: [48, 76],
-          paddingBottomRight: [48, 100],
+          paddingBottomRight: [48, getBottomPaddingPx(currentMap)],
           maxZoom: 16,
           animate: false,
         });
@@ -705,7 +777,7 @@ export function SaltaTransitMap({
         } else {
           transferStopIds.add(current.alightStop.id);
           transferDetails.set(current.alightStop.id, [
-            `Bajás de ${current.branchCode} para trasbordo`,
+            `Bajás de ${current.branchCode} para transbordo`,
             `Caminás hacia ${next.boardStop.name}`,
           ]);
           transferStopIds.add(next.boardStop.id);
@@ -732,6 +804,7 @@ export function SaltaTransitMap({
         if (!dim) {
           initialLatLngs.forEach((p) => bounds.extend(p));
           casingLine = L.polyline(initialLatLngs, {
+            pane: 'saltaRoutePane',
             color: '#000000',
             weight: 7,
             opacity: 0.85,
@@ -742,6 +815,7 @@ export function SaltaTransitMap({
         }
 
         const walkLine = L.polyline(initialLatLngs, {
+          pane: 'saltaRoutePane',
           color: WALK_STROKE_OLED,
           weight: dim ? 3 : 4,
           dashArray: '6 8',
@@ -834,6 +908,7 @@ export function SaltaTransitMap({
         }
 
         L.polyline(busLatLngs, {
+          pane: 'saltaRoutePane',
           color: '#000000',
           weight: dim ? 7 : 10,
           opacity: dim ? 0.5 : 0.92,
@@ -843,6 +918,7 @@ export function SaltaTransitMap({
         }).addTo(group);
 
         const busLine = L.polyline(busLatLngs, {
+          pane: 'saltaRoutePane',
           color: meta.mapStroke,
           weight: dim ? 4 : 6,
           opacity: dim ? 0.34 : 0.96,
@@ -1010,7 +1086,7 @@ export function SaltaTransitMap({
             tMarker.bindPopup(
               createPopupElement({
                 badge: {
-                  text: 'Trasbordo',
+                  text: 'Transbordo',
                   bg: '#1f1f1f',
                   color: '#ffffff',
                 },
@@ -1037,6 +1113,7 @@ export function SaltaTransitMap({
         branchLatLngs.forEach((p) => bounds.extend(p));
 
         L.polyline(branchLatLngs, {
+          pane: 'saltaRoutePane',
           color: '#000000',
           weight: 10,
           opacity: 0.94,
@@ -1046,6 +1123,7 @@ export function SaltaTransitMap({
         }).addTo(group);
 
         const branchLine = L.polyline(branchLatLngs, {
+          pane: 'saltaRoutePane',
           color: meta.mapStroke,
           weight: 6,
           opacity: 0.96,
@@ -1176,7 +1254,7 @@ export function SaltaTransitMap({
           } else {
             map.fitBounds(bounds, {
               paddingTopLeft: [48, 76],
-              paddingBottomRight: [48, 100],
+              paddingBottomRight: [48, getBottomPaddingPx(map)],
               maxZoom: 16,
               animate: true,
             });
@@ -1210,6 +1288,54 @@ export function SaltaTransitMap({
       walkControllers.forEach((ctrl) => ctrl.abort());
     };
   }, [origin, destination, selectedRoute, selectedBranch, isVisible]);
+
+  // Highlight and pan to an explicitly focused stop from the itinerary or branch panel.
+  useEffect(() => {
+    const map = mapRef.current;
+    const group = focusedStopLayerRef.current;
+    if (!map || !group) return;
+
+    group.clearLayers();
+
+    if (
+      !focusedStop ||
+      !isVisible ||
+      !Number.isFinite(focusedStop.lat) ||
+      !Number.isFinite(focusedStop.lng)
+    ) {
+      return;
+    }
+
+    const accent = focusedStop.accentColor ?? '#ffffff';
+    const marker = L.marker([focusedStop.lat, focusedStop.lng], {
+      icon: createFocusedStopIcon(accent),
+      zIndexOffset: 380,
+    }).addTo(group);
+
+    marker.bindPopup(
+      createPopupElement({
+        title: focusedStop.label,
+        subtitle: focusedStop.subtitle,
+      })
+    );
+    marker.openPopup();
+
+    pendingFitRef.current = null;
+    const targetZoom = Math.max(map.getZoom(), 16);
+    const prefersReducedMotion =
+      typeof window !== 'undefined' &&
+      window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+    if (prefersReducedMotion) {
+      map.setView([focusedStop.lat, focusedStop.lng], targetZoom, {
+        animate: false,
+      });
+    } else {
+      map.flyTo([focusedStop.lat, focusedStop.lng], targetZoom, {
+        duration: 0.45,
+      });
+    }
+  }, [focusedStop, isVisible]);
 
   const handleZoomIn = () => {
     mapRef.current?.zoomIn();
@@ -1252,22 +1378,75 @@ export function SaltaTransitMap({
       });
     }
     if (activeBounds.isValid()) {
+      const reduced =
+        typeof window !== 'undefined' &&
+        window.matchMedia('(prefers-reduced-motion: reduce)').matches;
       map.fitBounds(activeBounds, {
-        paddingTopLeft: [48, 76],
-        paddingBottomRight: [48, 100],
+        paddingTopLeft: [40, 56],
+        paddingBottomRight: [40, getBottomPaddingPx(map)],
         maxZoom: 16,
-        animate: true,
+        animate: !reduced,
       });
     } else {
       handleCenterSalta();
     }
   };
 
+  const handleSheetSnapChange = useCallback(
+    (snap: SheetSnapPoint) => {
+      if (sheetSnapRef.current === snap) return;
+      sheetSnapRef.current = snap;
+      if (
+        typeof window !== 'undefined' &&
+        window.innerWidth < 768 &&
+        mapRef.current &&
+        isVisible &&
+        (selectedBranch || selectedRoute)
+      ) {
+        if (snap === 'half' || snap === 'collapsed') {
+          const map = mapRef.current;
+          const activeBounds = L.latLngBounds([]);
+          if (selectedBranch) {
+            selectedBranch.path.forEach(([lat, lng]) => {
+              if (Number.isFinite(lat) && Number.isFinite(lng)) activeBounds.extend([lat, lng]);
+            });
+            selectedBranch.stops.forEach((s) => {
+              if (Number.isFinite(s.lat) && Number.isFinite(s.lng)) activeBounds.extend([s.lat, s.lng]);
+            });
+          } else if (selectedRoute) {
+            selectedRoute.legs.forEach((leg) => {
+              if (leg.type === 'walk') {
+                activeBounds.extend([leg.from.lat, leg.from.lng]);
+                activeBounds.extend([leg.to.lat, leg.to.lng]);
+              } else {
+                leg.path.forEach(([lat, lng]) => {
+                  if (Number.isFinite(lat) && Number.isFinite(lng)) activeBounds.extend([lat, lng]);
+                });
+              }
+            });
+          }
+          if (activeBounds.isValid()) {
+            const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+            window.requestAnimationFrame(() => {
+              map.fitBounds(activeBounds, {
+                paddingTopLeft: [40, 56],
+                paddingBottomRight: [40, getBottomPaddingPx(map)],
+                maxZoom: 16,
+                animate: !reduced,
+              });
+            });
+          }
+        }
+      }
+    },
+    [getBottomPaddingPx, isVisible, selectedBranch, selectedRoute]
+  );
+
   const handleToggleLayer = () => {
-    setThemeId((prev) => {
-      const idx = THEME_ORDER.indexOf(prev);
-      return THEME_ORDER[(idx + 1) % THEME_ORDER.length];
-    });
+    const idx = THEME_ORDER.indexOf(themeId);
+    const next = THEME_ORDER[(idx + 1) % THEME_ORDER.length];
+    saveMapTheme(next);
+    setThemeId(next);
   };
 
   const nextThemeId = THEME_ORDER[(THEME_ORDER.indexOf(themeId) + 1) % THEME_ORDER.length];
@@ -1304,6 +1483,7 @@ export function SaltaTransitMap({
             </span>
           }
           resetKey={`branch-${selectedBranch.id}`}
+          onSnapChange={handleSheetSnapChange}
           onOpenFullDetails={onBackToDetailsMobile}
           fullDetailsLabel="Ver todas las paradas"
         >
@@ -1367,8 +1547,8 @@ export function SaltaTransitMap({
         selectedRoute.transfers === 0
           ? 'Directo'
           : selectedRoute.transfers === 1
-            ? '1 trasbordo'
-            : `${selectedRoute.transfers} trasbordos`;
+            ? '1 transbordo'
+            : `${selectedRoute.transfers} transbordos`;
 
       return (
         <SaltaBottomSheet
@@ -1392,6 +1572,7 @@ export function SaltaTransitMap({
             )
           }
           resetKey={`route-${selectedRoute.id}`}
+          onSnapChange={handleSheetSnapChange}
           onOpenFullDetails={onBackToDetailsMobile}
           fullDetailsLabel="Ver pasos completos"
         >
@@ -1436,7 +1617,7 @@ export function SaltaTransitMap({
                         className="shrink-0 text-[#c8d0cd]"
                         aria-hidden="true"
                       />
-                      <span>Trasbordo</span>
+                      <span>Transbordo</span>
                     </div>
                   )}
                   <div className="flex items-start gap-2.5 text-[13px] leading-snug">
@@ -1486,7 +1667,7 @@ export function SaltaTransitMap({
       aria-label="Mapa interactivo de colectivos de Salta Capital"
     >
       {/* Interactive Leaflet Viewport (100% offline native OLED vector canvas) */}
-      <div className="relative flex-1 min-h-[320px] w-full bg-[#000000]">
+      <div className="salta-map-viewport relative flex-1 min-h-[320px] w-full bg-[#000000]">
         <div
           ref={mapContainerRef}
           className="absolute inset-0 w-full h-full z-0"
@@ -1525,15 +1706,84 @@ export function SaltaTransitMap({
                 title="Encuadrar recorrido completo"
                 className="hidden md:flex salta-glass salta-press pointer-events-auto max-w-full min-h-[48px] px-3.5 rounded-[12px] hover:bg-[#1a1a1a] active:bg-[#242424] text-[#ffffff] border border-[#5e5e5e] items-center gap-2 text-left cursor-pointer"
               >
-                <Path
-                  size={18}
+                {selectedBranch ? (
+                  <>
+                    <span
+                      className="shrink-0 inline-flex items-center px-2 py-0.5 rounded-full font-display font-bold text-[12px] leading-none text-[#ffffff]"
+                      style={{
+                        backgroundColor: CATEGORY_META[selectedBranch.category].color,
+                      }}
+                    >
+                      {selectedBranch.code}
+                    </span>
+                    <span className="text-[13px] font-semibold leading-tight truncate tabular-nums">
+                      {`${selectedBranch.name} · ${selectedBranch.stops.length} paradas`}
+                    </span>
+                  </>
+                ) : selectedRoute ? (
+                  (() => {
+                    const busLegs = selectedRoute.legs.filter((leg) => leg.type === 'bus');
+                    const transfersLabel =
+                      selectedRoute.transfers === 0
+                        ? 'Directo'
+                        : selectedRoute.transfers === 1
+                          ? '1 transbordo'
+                          : `${selectedRoute.transfers} transbordos`;
+                    if (busLegs.length === 0) {
+                      return (
+                        <>
+                          <PersonSimpleWalk
+                            size={16}
+                            weight="bold"
+                            className="shrink-0 text-[#b2d3e6]"
+                            aria-hidden="true"
+                          />
+                          <span className="text-[13px] font-semibold leading-tight truncate tabular-nums">
+                            {`A pie · ${selectedRoute.totalMinutes} min`}
+                          </span>
+                        </>
+                      );
+                    }
+                    return (
+                      <>
+                        <span className="shrink-0 inline-flex items-center gap-1">
+                          {busLegs.map((leg, idx) => (
+                            <span
+                              key={`pill-${leg.branchId}-${idx}`}
+                              className="inline-flex items-center gap-1"
+                            >
+                              {idx > 0 && (
+                                <span
+                                  aria-hidden="true"
+                                  className="text-[12px] font-semibold text-[#c8d0cd]"
+                                >
+                                  →
+                                </span>
+                              )}
+                              <span
+                                className="inline-flex items-center px-2 py-0.5 rounded-full font-display font-bold text-[12px] leading-none text-[#ffffff]"
+                                style={{
+                                  backgroundColor: CATEGORY_META[leg.category].color,
+                                }}
+                              >
+                                {leg.branchCode}
+                              </span>
+                            </span>
+                          ))}
+                        </span>
+                        <span className="text-[13px] font-semibold leading-tight truncate tabular-nums">
+                          {`${selectedRoute.totalMinutes} min · ${transfersLabel}`}
+                        </span>
+                      </>
+                    );
+                  })()
+                ) : null}
+                <ArrowsOutSimple
+                  size={16}
                   weight="bold"
                   className="shrink-0 text-[#c8d0cd]"
                   aria-hidden="true"
                 />
-                <span className="text-[13px] font-semibold leading-tight truncate tabular-nums">
-                  {mobileContextSummary}
-                </span>
               </button>
             )}
           </div>
@@ -1543,7 +1793,7 @@ export function SaltaTransitMap({
         <div
           role="group"
           aria-label="Controles del mapa"
-          className="absolute top-20 right-3 md:top-4 md:right-4 z-[680] flex flex-col gap-2"
+          className={`absolute ${mapPickTarget !== null ? 'top-20' : 'top-3'} right-3 md:top-4 md:right-4 z-[680] flex flex-col items-end gap-2`}
         >
           <button
             type="button"
@@ -1607,9 +1857,10 @@ export function SaltaTransitMap({
             onClick={handleToggleLayer}
             aria-label={`Cambiar estilo del mapa (actual: ${THEME_SHORT_LABEL[themeId]})`}
             title={`Estilo actual: ${MAP_THEMES[themeId].label}. Cambiar a ${nextThemeLabel}`}
-            className="md:hidden salta-glass salta-press min-w-[48px] min-h-[48px] w-12 h-12 rounded-[12px] hover:bg-[#1a1a1a] active:bg-[#242424] text-[#ffffff] border border-[#5e5e5e] flex items-center justify-center cursor-pointer"
+            className="md:hidden salta-glass salta-press min-h-[48px] min-w-[48px] px-3 rounded-[12px] hover:bg-[#1a1a1a] active:bg-[#242424] text-[#ffffff] border border-[#5e5e5e] inline-flex items-center justify-center gap-1.5 text-[12px] font-semibold whitespace-nowrap cursor-pointer"
           >
-            <Stack size={20} weight="regular" aria-hidden="true" />
+            <Stack size={18} weight="bold" className="shrink-0" aria-hidden="true" />
+            <span>{THEME_SHORT_LABEL[themeId]}</span>
           </button>
         </div>
 

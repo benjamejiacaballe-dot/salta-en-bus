@@ -1,9 +1,10 @@
-const CACHE_VERSION = 'salta-en-bus-v3';
+const CACHE_VERSION = 'salta-en-bus-v4';
 const APP_SHELL = [
   './',
   './index.html',
   './manifest.webmanifest',
   './icon.svg',
+  './icon-192.png',
   './data/saeta-official.json',
 ];
 
